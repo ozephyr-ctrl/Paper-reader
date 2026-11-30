@@ -408,6 +408,10 @@
   min-width: 0;
 }
 
+/* The reading surface stays unpainted. `.pl-reader` already sits on
+   `--background-primary`, so the page stack and the markdown article get
+   Obsidian's own pane colour in both themes. `transparent` is explicit so no
+   stray gradient or wash can reappear on top of it. */
 .pl-document {
   position: relative;
   display: flex;
@@ -416,12 +420,7 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: auto;
-  background: var(--pl-canvas);
-  background-image: radial-gradient(
-    120% 60% at 50% 0,
-    color-mix(in srgb, var(--text-normal) 3.5%, transparent),
-    transparent 68%
-  );
+  background: transparent;
   scrollbar-gutter: stable;
 }
 
@@ -1947,15 +1946,9 @@
 
 /* The article replaces the page stack inside the same scroll container, so the
    progress bar and the canvas keep working untouched. Everything is scoped
-   under `.pl-markdown`; nothing leaks into Obsidian's own markdown views. */
-
-.pl-reader:is(.is-markdown, [data-kind="markdown"]) .pl-document {
-  background-image: radial-gradient(
-    118% 42% at 50% 0,
-    color-mix(in srgb, var(--pl-accent) 3.5%, transparent),
-    transparent 72%
-  );
-}
+   under `.pl-markdown`; nothing leaks into Obsidian's own markdown views.
+   The scroll surface itself stays unpainted (see `.pl-document`), so the
+   article reads directly on Obsidian's pane colour in both themes. */
 
 .pl-reader .pl-markdown {
   position: relative;

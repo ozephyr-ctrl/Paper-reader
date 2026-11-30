@@ -38,6 +38,16 @@ const CHAT_KEYBOARD_STEP = 5;
 /** Below this window width the drawer is an overlay owned by CSS. */
 const CHAT_NARROW_BREAKPOINT = 900;
 
+/**
+ * Re-apply schedule for the Markdown offset after `openMarkdown` empties the
+ * sizer. The first pass runs on a double rAF (the re-render's first layout);
+ * the timers cover images, embeds and MathJax that grow `scrollHeight` later.
+ * `MARKDOWN_RESTORE_BUDGET` is a hard stop so a user scroll right after the
+ * re-render is never pulled back indefinitely.
+ */
+const MARKDOWN_RESTORE_DELAYS = [140, 420] as const;
+const MARKDOWN_RESTORE_BUDGET = 900;
+
 export class ReaderView extends ItemView {
   private readonly plugin: PaperLensPlugin;
 
@@ -85,6 +95,12 @@ export class ReaderView extends ItemView {
   private pdfHighlights: PdfHighlight[] = [];
   private markdownSelectionTimer: number | null = null;
   private markdownRestoreTimers: number[] = [];
+  /**
+   * True while `openMarkdown` has emptied (or is re-rendering) the sizer. The
+   * scroll listener must not persist the transient `scrollTop = 0` that the
+   * emptied surface reports.
+   */
+  private markdownRelayout = false;
   private chatOpen = true;
   private engineErrorNotified = false;
   private lastEngineNoticeAt = 0;
@@ -730,8 +746,23 @@ export class ReaderView extends ItemView {
     }
   }
 
-  private async openMarkdown(file: TFile, token: number): Promise<void> {
+  private async openMarkdown(
+    file: TFile,
+    token: number,
+    restoreScrollTop?: number,
+  ): Promise<void> {
     const session = this.plugin.sessions.get(file.path);
+    // Capture the offset as a primitive *before* the sizer is emptied.
+    // `empty()` collapses `scrollHeight`, which clamps `scrollTop` to 0; the
+    // shared session object would otherwise be overwritten with that transient
+    // 0 by the scroll listener and the restore below would read it back.
+    const restoreTop =
+      typeof restoreScrollTop === "number" && Number.isFinite(restoreScrollTop)
+        ? restoreScrollTop
+        : Number.isFinite(session.scrollTop)
+          ? session.scrollTop
+          : 0;
+    this.markdownRelayout = true;
     this.markdownEl.hidden = false;
     this.markdownEl.removeAttribute("hidden");
     this.markdownSizerEl.empty();
@@ -787,7 +818,7 @@ export class ReaderView extends ItemView {
       kind: "markdown",
       title,
       lastPage: 1,
-      scrollTop: session.scrollTop,
+      scrollTop: restoreTop,
     });
 
     if (!body.trim()) {
@@ -819,7 +850,7 @@ export class ReaderView extends ItemView {
       if (token !== this.loadToken) return;
       loading.remove();    }
 
-    this.restoreMarkdownScroll(session.scrollTop, token);
+    this.restoreMarkdownScroll(restoreTop, token);
     this.updateMarkdownProgress();
     this.popover?.hide();
   }
@@ -939,23 +970,43 @@ export class ReaderView extends ItemView {
     );
   }
 
+  /**
+   * Re-assert the captured Markdown offset while the re-render settles.
+   *
+   * The offset is applied on a double rAF and on bounded timers, then the
+   * schedule stops as soon as two consecutive passes report the same
+   * `scrollHeight` (the renderer finished growing the page) or the budget runs
+   * out. Clearing `markdownRelayout` at that point re-enables scroll
+   * persistence, so a user scroll after the re-render is never pulled back.
+   */
   private restoreMarkdownScroll(top: number, token: number): void {
     const win = this.contentEl.win;
-    const apply = (): void => {
+    let lastHeight = -1;
+    let stablePasses = 0;
+
+    const pass = (): void => {
       if (token !== this.loadToken || this.fileKind !== "markdown") return;
       this.documentEl.scrollTop = top;
       this.updateMarkdownProgress();
+      const height = this.documentEl.scrollHeight;
+      stablePasses = height > 0 && height === lastHeight ? stablePasses + 1 : 0;
+      lastHeight = height;
+      if (stablePasses >= 2) this.markdownRelayout = false;
     };
-    win.requestAnimationFrame(() => win.requestAnimationFrame(apply));
-    for (const delay of [140, 420]) {
+
+    win.requestAnimationFrame(() => win.requestAnimationFrame(pass));
+    for (const delay of MARKDOWN_RESTORE_DELAYS) {
       this.markdownRestoreTimers.push(
         win.setTimeout(() => {
-          if (token !== this.loadToken || this.fileKind !== "markdown") return;
-          this.documentEl.scrollTop = top;
-          this.updateMarkdownProgress();
+          if (this.markdownRelayout) pass();
         }, delay),
       );
     }
+    this.markdownRestoreTimers.push(
+      win.setTimeout(() => {
+        if (token === this.loadToken) this.markdownRelayout = false;
+      }, MARKDOWN_RESTORE_BUDGET),
+    );
   }
 
   private renderLoadingSkeleton(): void {
@@ -1149,6 +1200,9 @@ export class ReaderView extends ItemView {
       return;
     }
 
+    // Read the exact offset before touching the page DOM so the overlay layers
+    // can never leave the reader somewhere else.
+    const scrollTop = this.documentEl.scrollTop;
     const range = selection.getRangeAt(0);
     const pages = this.pagesEl.querySelectorAll<HTMLElement>(".pl-page");
     const grouped = new Map<number, PdfHighlightRect[]>();
@@ -1191,8 +1245,31 @@ export class ReaderView extends ItemView {
     this.pdfHighlights.push(highlight);
     this.plugin.sessions.patch(file.path, {
       highlights: this.pdfHighlights.slice(),
+      scrollTop,
     });
     this.renderPdfHighlights();
+    this.holdPdfScroll(scrollTop);
+  }
+
+  /**
+   * Keep the exact PDF offset across an overlay rebuild.
+   *
+   * The highlight layers are appended inside the page stack; in Chromium they
+   * are layout-neutral (absolute, `inset: 0`), so the common case is a no-op.
+   * The re-assert is guarded by a drift check so it can only correct a genuine
+   * shift (scroll anchoring, a queued engine relayout) and never fights a
+   * deliberate scroll.
+   */
+  private holdPdfScroll(top: number): void {
+    const token = this.loadToken;
+    const restore = (): void => {
+      if (token !== this.loadToken || this.fileKind !== "pdf") return;
+      if (Math.abs(this.documentEl.scrollTop - top) > 0.5) {
+        this.documentEl.scrollTop = top;
+      }
+    };
+    restore();
+    this.contentEl.win.requestAnimationFrame(restore);
   }
 
   /** Rebuild the per-page overlay layers from `pdfHighlights`. */
@@ -1246,14 +1323,17 @@ export class ReaderView extends ItemView {
   private removePdfHighlight(id: string): void {
     const index = this.pdfHighlights.findIndex((item) => item.id === id);
     if (index === -1) return;
+    const scrollTop = this.documentEl.scrollTop;
     this.pdfHighlights.splice(index, 1);
     const file = this.file;
     if (file) {
       this.plugin.sessions.patch(file.path, {
         highlights: this.pdfHighlights.slice(),
+        scrollTop,
       });
     }
     this.renderPdfHighlights();
+    this.holdPdfScroll(scrollTop);
     new Notice("已移除高亮");
   }
 
@@ -1263,6 +1343,9 @@ export class ReaderView extends ItemView {
     const selection = this.contentEl.doc.getSelection();
     const selected = selection?.toString() ?? "";
     if (!selected.trim()) return;
+    // Capture the reading position before the vault write can touch the DOM;
+    // this is the last frame in which the sizer still has its full height.
+    const scrollTop = this.documentEl.scrollTop;
 
     const outcome: { status: MarkdownHighlightStatus } = { status: "not-found" };
     try {
@@ -1281,10 +1364,8 @@ export class ReaderView extends ItemView {
       new Notice(
         outcome.status === "added" ? "已写入 Markdown 高亮" : "已移除 Markdown 高亮",
       );
-      this.plugin.sessions.patch(file.path, {
-        scrollTop: this.documentEl.scrollTop,
-      });
-      await this.openMarkdown(file, this.loadToken);
+      this.plugin.sessions.patch(file.path, { scrollTop });
+      await this.openMarkdown(file, this.loadToken, scrollTop);
       return;
     }
     if (outcome.status === "ambiguous") {
@@ -1522,6 +1603,9 @@ export class ReaderView extends ItemView {
       this.scrollRaf = null;
       if (!this.file) return;
       if (this.fileKind === "markdown") {
+        // While the sizer is being emptied/re-rendered `scrollTop` is clamped
+        // to 0; persisting that would destroy the reader's real position.
+        if (this.markdownRelayout) return;
         this.updateMarkdownProgress();
         this.plugin.sessions.patch(this.file.path, {
           scrollTop: this.documentEl.scrollTop,
@@ -1640,6 +1724,7 @@ export class ReaderView extends ItemView {
   }
 
   private clearMarkdownRestoreTimers(): void {
+    this.markdownRelayout = false;
     if (this.markdownRestoreTimers.length === 0) return;
     const win = this.contentEl.win;
     for (const handle of this.markdownRestoreTimers) win.clearTimeout(handle);

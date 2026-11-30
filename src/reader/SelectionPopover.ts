@@ -268,7 +268,13 @@ export class SelectionPopover {
     if (!this.visible) return;
     this.hide();
     const win = this.deps.rootEl.ownerDocument.defaultView;
-    win?.setTimeout(() => this.deps.getDocumentEl()?.focus(), 0);
+    // Restoring focus must not move the document scroller: without
+    // `preventScroll` the browser may reveal the focused surface and drop the
+    // reader back to the top of the document.
+    win?.setTimeout(
+      () => this.deps.getDocumentEl()?.focus({ preventScroll: true }),
+      0,
+    );
   }
 
   /** Re-read the live DOM selection; used while the document scrolls. */
