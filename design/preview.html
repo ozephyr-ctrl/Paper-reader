@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PaperLens · 设计预览</title>
+<style>
+  /* ============================================================
+     Preview harness only. Not shipped.
+     Emulates Obsidian's default theme variables so ../styles.css
+     can be judged against realistic conditions.
+     ============================================================ */
+
+  :root {
+    --background-primary: #ffffff;
+    --background-primary-alt: #fafafa;
+    --background-secondary: #f6f6f6;
+    --background-secondary-alt: #ececec;
+    --background-modifier-border: #e4e4e4;
+    --background-modifier-hover: rgba(20, 16, 12, 0.055);
+    --text-normal: #222222;
+    --text-muted: #666666;
+    --text-faint: #9a9a9a;
+    --text-on-accent: #ffffff;
+    --interactive-accent: #a8583a;
+    --interactive-accent-hover: #8e4630;
+    --font-text: ui-sans-serif, -apple-system, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    --font-monospace: ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
+    --radius-s: 4px;
+    --radius-m: 6px;
+    --radius-l: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    background: #17130f;
+    background-image: radial-gradient(120% 80% at 50% -10%, #2a221b 0%, #17130f 60%);
+    font-family: var(--font-text);
+    color: #e8e4dc;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- stage ---------- */
+
+  .pv-stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 22px 76px;
+  }
+
+  .pv-app {
+    position: relative;
+    display: flex;
+    width: min(1460px, 100%);
+    height: calc(100vh - 96px);
+    min-height: 620px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--background-primary);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07),
+      0 50px 110px -50px rgba(0, 0, 0, 0.85), 0 12px 30px -20px rgba(0, 0, 0, 0.6);
+    color: var(--text-normal);
+  }
+
+  .pv-app.theme-dark {
+    --background-primary: #1e1e1e;
+    --background-primary-alt: #232323;
+    --background-secondary: #171717;
+    --background-secondary-alt: #101010;
+    --background-modifier-border: #343434;
+    --background-modifier-hover: rgba(255, 255, 255, 0.07);
+    --text-normal: #dadada;
+    --text-muted: #9d9d9d;
+    --text-faint: #707070;
+    --interactive-accent: #cf8a63;
+    --interactive-accent-hover: #e0a07c;
+  }
+
+  /* ---------- faux workspace chrome ---------- */
+
+  .pv-rail {
+    flex: 0 0 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 8px 0 10px;
+    background: var(--background-secondary);
+    border-right: 1px solid var(--background-modifier-border);
+    color: var(--text-faint);
+  }
+
+  .pv-rail__btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-m);
+    color: inherit;
+  }
+
+  .pv-rail__btn.is-active {
+    background: var(--background-modifier-hover);
+    color: var(--text-muted);
+  }
+
+  .pv-rail__btn svg { width: 16px; height: 16px; stroke-width: 1.6; }
+
+  .pv-rail__spacer { flex: 1; }
+
+  .pv-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--background-primary);
+  }
+
+  .pv-tabs {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    flex: 0 0 38px;
+    padding: 0 10px;
+    background: var(--background-secondary);
+    border-bottom: 1px solid var(--background-modifier-border);
+  }
+
+  .pv-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    max-width: 260px;
+    margin-bottom: -1px;
+    padding: 0 10px 0 12px;
+    border: 1px solid transparent;
+    border-radius: 6px 6px 0 0;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .pv-tab.is-active {
+    background: var(--background-primary);
+    border-color: var(--background-modifier-border);
+    border-bottom-color: var(--background-primary);
+    color: var(--text-normal);
+  }
+
+  .pv-tab__name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .pv-tab svg { width: 13px; height: 13px; flex: 0 0 auto; stroke-width: 1.7; }
+  .pv-tab__x { color: var(--text-faint); }
+
+  .pv-tab--new {
+    width: 28px;
+    justify-content: center;
+    padding: 0;
+    color: var(--text-faint);
+  }
+
+  .pv-view {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .pv-view > .pl-reader { flex: 1 1 auto; }
+
+  /* ============================================================
+     Mock PDF page (pv-*) — never shipped
+     ============================================================ */
+
+  .pv-page {
+    aspect-ratio: 1 / 1.4142;
+    padding: 42px 50px 54px;
+    color: #221f1a;
+    font-family: "Iowan Old Style", "Palatino Linotype", "Times New Roman",
+      "Source Serif 4", "Songti SC", Georgia, serif;
+    font-size: 11.4px;
+    line-height: 1.6;
+    overflow: hidden;
+  }
+
+  .pv-page + .pl-page { animation-delay: 0.08s; }
+
+  .pv-runhead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-family: var(--font-text);
+    font-size: 8px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #a29a8d;
+    margin-bottom: 22px;
+  }
+
+  .pv-title {
+    margin: 0 0 9px;
+    font-size: 22px;
+    line-height: 1.22;
+    font-weight: 600;
+    letter-spacing: -0.004em;
+    color: #1b1813;
+  }
+
+  .pv-authors {
+    font-size: 10px;
+    color: #4a453d;
+    margin-bottom: 2px;
+  }
+
+  .pv-affil {
+    font-size: 8.8px;
+    color: #8b8478;
+    margin-bottom: 14px;
+  }
+
+  .pv-abstract {
+    margin: 0 22px 16px;
+    padding-top: 9px;
+    border-top: 1px solid #e2ddd2;
+    font-size: 10.2px;
+    line-height: 1.58;
+    text-align: justify;
+    color: #3a352d;
+    hyphens: auto;
+  }
+
+  .pv-abstract b {
+    font-variant: small-caps;
+    letter-spacing: 0.06em;
+    font-weight: 700;
+    font-size: 10.5px;
+  }
+
+  .pv-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    height: 598px;
+    overflow: hidden;
+    padding-top: 2px;
+  }
+
+  .pv-h2 {
+    margin: 9px 0 5px;
+    font-size: 11.4px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #1b1813;
+  }
+
+  .pv-h2:first-child { margin-top: 0; }
+
+  .pv-p {
+    margin: 0 0 5px;
+    text-align: justify;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+    text-indent: 1.15em;
+    color: #262219;
+  }
+
+  .pv-p--flush { text-indent: 0; }
+
+  .pv-p b { font-weight: 700; }
+
+  .pv-eq {
+    margin: 8px 0 9px;
+    text-align: center;
+    font-style: italic;
+    font-size: 11px;
+    color: #2b2620;
+  }
+
+  .pv-eq span { font-style: normal; color: #8b8478; font-size: 8.5px; margin-left: 6px; }
+
+  .pv-sel {
+    background: color-mix(in srgb, #a8583a 22%, transparent);
+    color: inherit;
+    padding: 0.5px 0;
+    border-radius: 1px;
+  }
+
+  /* fake display maths (preview only — the plugin gets real MathJax) */
+  .pv-math {
+    margin: 1.4em 0;
+    text-align: center;
+    font-family: "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 17px;
+    letter-spacing: 0.01em;
+    color: var(--text-normal);
+  }
+
+  .pv-math sub { font-size: 0.72em; }
+  .pv-math sup { font-size: 0.72em; }
+
+  /* figure */
+  .pv-fig {
+    margin: 10px 0 8px;
+    padding: 8px 8px 6px;
+    border: 1px solid #ece7dd;
+    border-radius: 2px;
+    background: #fdfcf8;
+  }
+
+  .pv-fig__plot {
+    position: relative;
+    height: 84px;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 0 4px 0 4px;
+    background-image: repeating-linear-gradient(
+      to top,
+      #efeae0 0 1px,
+      transparent 1px 21px
+    );
+    border-bottom: 1px solid #d9d3c6;
+  }
+
+  .pv-fig__plot i {
+    flex: 1;
+    height: var(--h, 40%);
+    background: #bfb8a9;
+    border-radius: 1px 1px 0 0;
+  }
+
+  .pv-fig__plot i.is-accent { background: #a8583a; }
+
+  .pv-fig__x {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 4px 0;
+    font-family: var(--font-text);
+    font-size: 7px;
+    letter-spacing: 0.04em;
+    color: #a29a8d;
+  }
+
+  .pv-fig figcaption {
+    margin-top: 6px;
+    font-size: 8.4px;
+    line-height: 1.45;
+    color: #5c564c;
+    text-align: justify;
+  }
+
+  .pv-fig figcaption b { font-weight: 700; color: #332e26; }
+
+  .pv-foot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 22px;
+    text-align: center;
+    font-size: 8.5px;
+    color: #a29a8d;
+    letter-spacing: 0.08em;
+  }
+
+  /* ============================================================
+     QA controls (below the app frame)
+     ============================================================ */
+
+  .pv-qa {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 9px 7px 14px;
+    border-radius: 10px;
+    background: rgba(28, 24, 20, 0.94);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 18px 40px -22px #000;
+    font-size: 11px;
+    color: #b8b0a4;
+    white-space: nowrap;
+  }
+
+  .pv-qa__brand {
+    font-family: "Iowan Old Style", Georgia, serif;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    color: #efe9df;
+  }
+
+  .pv-qa__group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 12px;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .pv-qa__label { color: #8b8478; margin-right: 5px; }
+
+  .pv-qa button {
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #b8b0a4;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background-color 0.14s, color 0.14s;
+  }
+
+  .pv-qa button:hover { background: rgba(255, 255, 255, 0.07); color: #f0ece5; }
+
+  .pv-qa button[aria-pressed="true"] {
+    background: #efe9df;
+    color: #221d17;
+    font-weight: 500;
+  }
+
+  /* preview-only popover reveal guard */
+  .pl-popover { visibility: hidden; }
+  .pl-popover.is-placed { visibility: visible; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pv-qa button { transition: none; }
+  }
+
+  @media (max-width: 900px) {
+    .pv-stage { padding: 0 0 66px; }
+    .pv-app { height: calc(100vh - 66px); border-radius: 0; min-height: 0; }
+    .pv-rail { display: none; }
+    .pv-qa {
+      gap: 6px;
+      row-gap: 4px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: calc(100vw - 20px);
+      padding: 6px 8px;
+      white-space: normal;
+    }
+    .pv-qa__brand, .pv-qa__label { display: none; }
+    .pv-qa__group { padding-left: 6px; }
+  }
+</style>
+<link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+
+<div class="pv-stage">
+  <div class="pv-app theme-light" id="app">
+
+    <!-- faux ribbon -->
+    <div class="pv-rail" aria-hidden="true">
+      <span class="pv-rail__btn is-active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      </span>
+      <span class="pv-rail__btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
+      </span>
+      <span class="pv-rail__btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </span>
+      <span class="pv-rail__btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H2a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 3.6 8a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H8a1.7 1.7 0 0 0 1-1.5V2a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V8a1.7 1.7 0 0 0 1.5 1H22a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </span>
+      <span class="pv-rail__spacer"></span>
+    </div>
+
+    <div class="pv-main">
+      <!-- faux tab strip -->
+      <div class="pv-tabs" aria-hidden="true">
+        <div class="pv-tab is-active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          <span class="pv-tab__name">Calibrated Retrieval.pdf</span>
+          <svg class="pv-tab__x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </div>
+        <div class="pv-tab pv-tab--new">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        </div>
+      </div>
+
+      <div class="pv-view">
+
+        <!-- ============================ READER ============================ -->
+        <div class="pl-reader" id="reader" data-chat-open="true">
+
+          <header class="pl-toolbar">
+            <div class="pl-toolbar__left">
+              <button class="pl-icon-btn" aria-label="返回书库" title="返回书库">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+              </button>
+              <div class="pl-titleblock">
+                <span class="pl-eyebrow">PaperLens</span>
+                <h1 class="pl-title" title="Calibrated Retrieval for Long-Form Scientific Reading">Calibrated Retrieval for Long-Form Scientific Reading</h1>
+              </div>
+            </div>
+
+            <div class="pl-toolbar__center">
+              <div class="pl-page-indicator">
+                <button class="pl-icon-btn" aria-label="上一页">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                </button>
+                <input class="pl-page-input" type="text" inputmode="numeric" value="1" aria-label="跳转到页码" />
+                <span class="pl-page-total">/ 24</span>
+                <button class="pl-icon-btn" aria-label="下一页">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                </button>
+              </div>
+
+              <!-- shown only in markdown mode (is-markdown) -->
+              <div class="pl-doc-chip" aria-label="Markdown 笔记">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+                <span>Markdown</span>
+              </div>
+            </div>
+
+            <div class="pl-toolbar__right">
+              <div class="pl-zoom">
+                <button class="pl-icon-btn" aria-label="缩小">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>
+                </button>
+                <span class="pl-zoom-label">100%</span>
+                <button class="pl-icon-btn" aria-label="放大">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+              </div>
+              <span class="pl-toolbar__divider"></span>
+              <button class="pl-icon-btn pl-fit-btn" aria-label="适合宽度" title="适合宽度">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+              </button>
+              <button class="pl-icon-btn is-active" id="chatToggle" aria-label="论文对话" aria-expanded="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="pl-body">
+            <div class="pl-document" id="document">
+              <div class="pl-progress" aria-hidden="true">
+                <div class="pl-progress__bar" style="width: 5%"></div>
+              </div>
+
+              <div class="pl-pages" id="pages">
+
+                <!-- ---------------- PAGE 1 ---------------- -->
+                <article class="pl-page pv-page" data-page="1" lang="en">
+                  <div class="pv-runhead"><span>Preprint · Under review</span><span>2026</span></div>
+
+                  <h1 class="pv-title">Calibrated Retrieval for<br />Long-Form Scientific Reading</h1>
+                  <div class="pv-authors">Lena Fischer<sup>1</sup> · Zhiyuan Chen<sup>1</sup> · Marcus Reed<sup>2</sup> · Aoife Nolan<sup>1</sup></div>
+                  <div class="pv-affil"><sup>1</sup>Institute for Document Intelligence &nbsp;·&nbsp; <sup>2</sup>Department of Computational Linguistics</div>
+
+                  <div class="pv-abstract">
+                    <b>Abstract.</b> Reading a paper end to end is still the most reliable way to judge what it
+                    claims, yet retrieval systems are almost always tuned on passages of a few hundred tokens. We
+                    study what happens when the unit of retrieval grows to a full manuscript: 1,180 papers, three
+                    retrievers, two model families, one fixed evaluation harness. The pattern is consistent.
+                    Retrieval quality, not model capacity, becomes the binding constraint past roughly forty pages,
+                    and a single calibration scalar recovers 6.8 points of answer accuracy at a fraction of the cost
+                    of a larger model.
+                  </div>
+
+                  <div class="pv-cols">
+                    <div class="pv-col">
+                      <h2 class="pv-h2">1&nbsp;&nbsp;Introduction</h2>
+                      <p class="pv-p pv-p--flush">
+                        A reader who finishes a paper knows which paragraph qualifies which claim. Current
+                        retrieval pipelines do not: <mark class="pv-sel">they compress a manuscript into short,
+                        overlapping chunks, score each one independently</mark> On documents of four pages this is a reasonable
+                        approximation. On forty pages it is not.
+                      </p>
+                      <p class="pv-p">
+                        We study the shift directly. The same forty questions are asked of every configuration,
+                        and every answer is graded against a span-level key written by two annotators. The
+                        result is less about scale than about where the failure lives. Beyond roughly forty
+                        pages the bottleneck moves into the first stage: doubling the generator buys about 0.9
+                        points, while a better retriever buys 6.8.
+                      </p>
+                      <p class="pv-p">
+                        Our contribution is threefold. We identify the crossover, we show that it is caused by
+                        span dilution rather than context length, and we propose a calibration step that costs
+                        one scalar per retriever to fit.
+                      </p>
+                      <h2 class="pv-h2">2&nbsp;&nbsp;Related Work</h2>
+                      <p class="pv-p pv-p--flush">
+                        Long-context benchmarks report aggregate accuracy over truncated inputs, which makes
+                        the retrieval stage invisible. Passage-level suites such as LongBench evaluate F1 over
+                        four-thousand-token windows and therefore never observe a full manuscript. We keep the
+                        questions but change the unit.
+                      </p>
+                    </div>
+
+                    <div class="pv-col">
+                      <h2 class="pv-h2">3&nbsp;&nbsp;Method</h2>
+                      <p class="pv-p pv-p--flush">
+                        Each manuscript is treated as a single retrieval unit. Candidate spans are scored by a
+                        dual encoder and re-ranked by a small cross encoder; both are frozen. Calibration is a
+                        scalar <i>s</i> fitted on two hundred held-out questions:
+                      </p>
+                      <p class="pv-eq">ŷ = argmax<sub>k</sub> &nbsp;softmax(s · q<sup>⊤</sup>d<sub>k</sub> / τ)<span>(1)</span></p>
+                      <p class="pv-p">
+                        Because <i>s</i> is fitted per retriever and not per document, it transfers to unseen
+                        papers without adaptation. In practice the scalar corrects a systematic bias: dense
+                        retrievers over-score the abstract, where vocabulary is dense but evidence is thin.
+                      </p>
+
+                      <figure class="pv-fig">
+                        <div class="pv-fig__plot">
+                          <i style="--h: 30%"></i>
+                          <i style="--h: 38%"></i>
+                          <i style="--h: 47%"></i>
+                          <i style="--h: 59%"></i>
+                          <i style="--h: 68%"></i>
+                          <i class="is-accent" style="--h: 82%"></i>
+                        </div>
+                        <div class="pv-fig__x"><span>8k</span><span>16k</span><span>32k</span><span>64k</span><span>128k</span><span>256k</span></div>
+                        <figcaption><b>Figure 1.</b> Answer accuracy against context budget. The calibrated
+                          first stage (clay) keeps improving where the uncalibrated baseline flattens after 64k.</figcaption>
+                      </figure>
+
+                      <p class="pv-p pv-p--flush">
+                        All runs use greedy decoding at temperature zero. We report the mean of three seeds;
+                        variance never exceeded 0.4 points.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="pv-foot">1</div>
+                </article>
+
+                <!-- ---------------- PAGE 2 ---------------- -->
+                <article class="pl-page pv-page" data-page="2" lang="en">
+                  <div class="pv-runhead"><span>Fischer, Chen, Reed &amp; Nolan</span><span>Calibrated Retrieval</span></div>
+                  <h2 class="pv-h2" style="margin-top: 0">4&nbsp;&nbsp;Results</h2>
+                  <div class="pv-cols" style="height: 760px">
+                    <div class="pv-col">
+                      <p class="pv-p pv-p--flush">
+                        Table 2 reports the main comparison. The calibrated retriever closes most of the gap to
+                        the long-context baseline while reading 11% of the tokens, and the advantage holds
+                        across both generator families. The effect is not a artefact of one retriever: the same
+                        scalar, refitted, produces the same ordering with BM25 and with a bi-encoder.
+                      </p>
+                      <p class="pv-p">
+                        We also test the obvious objection — that the gains come from longer inputs rather than
+                        better selection. Holding the token budget fixed at 32k and varying only the ranker
+                        reproduces 84% of the improvement, which places the effect firmly in the first stage.
+                      </p>
+                      <h2 class="pv-h2">5&nbsp;&nbsp;Limitations</h2>
+                      <p class="pv-p pv-p--flush">
+                        Our corpus is English and open access, which excludes most clinical and legal documents.
+                        The calibration scalar is fitted per retriever, so a mixed-retriever deployment needs one
+                        scalar per source, and we have not tested how stable that estimate is under domain shift.
+                      </p>
+                    </div>
+                    <div class="pv-col">
+                      <h2 class="pv-h2" style="margin-top: 0">References</h2>
+                      <p class="pv-p pv-p--flush" style="font-size: 9.2px; text-indent: 0; line-height: 1.5">
+                        [1] Bai, Y. et al. LongBench: A bilingual multitask benchmark for long context.
+                        <i>ACL</i>, 2024.<br /><br />
+                        [2] Chen, Z. and Reed, M. Span dilution in dense retrieval. <i>EMNLP</i>, 2025.<br /><br />
+                        [3] Fischer, L. Calibration without labels for retrieval-augmented generation.
+                        <i>Findings of NAACL</i>, 2025.<br /><br />
+                        [4] Nolan, A. Reading interfaces for scientific documents. <i>CHI</i>, 2023.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="pv-foot">2</div>
+                </article>
+
+              </div>
+
+              <!-- ===================== MARKDOWN SURFACE ===================== -->
+              <article class="pl-markdown markdown-rendered" id="markdownDoc" hidden>
+                <div id="mdContent">
+                  <h1>长文档检索：读后笔记</h1>
+                  <p>
+                    读的是 Fischer 等 2026 年的 <em>Calibrated Retrieval for Long-Form Scientific
+                    Reading</em>。下面是我在第 3、5 节旁边记下的东西，留着自己回头看。
+                  </p>
+
+                  <h2>一、瓶颈在检索，不在模型</h2>
+                  <p>
+                    论文把检索单元从「几百 token 的片段」换成「整篇手稿」，在 1,180 篇论文、三种检索器、
+                    两个模型家族上做同一套评测。转折点大约在四十页：
+                  </p>
+                  <blockquote>
+                    <p>
+                      越过四十页之后，瓶颈从模型容量转回检索质量——把生成器换大一档只多 0.9 分，
+                      把检索器换好一档多 6.8 分。
+                    </p>
+                  </blockquote>
+                  <p>
+                    所以「更长的上下文」不等于「更好的上下文」。关键在 <mark>span dilution</mark>：
+                    候选片段越多，真正有证据的那一段在归一化之后越不显眼。检索器对摘要的过评分，也是同一个问题的另一面。
+                  </p>
+
+                  <h2>二、校准标量</h2>
+                  <p>
+                    每篇手稿当作一个检索单元，双塔编码器先打分，小交叉编码器再重排，两者都冻结。
+                    校准只有一个标量 <code>s</code>，在两百道留出题上拟合：
+                  </p>
+                  <div class="pv-math math-block">
+                    ŷ = argmax<sub>k</sub> softmax( s · q<sup>⊤</sup>d<sub>k</sub> / τ )
+                  </div>
+                  <p>
+                    因为 <code>s</code> 是按检索器拟合、不是按文档拟合，它可以直接迁移到没见过的论文上。
+                  </p>
+
+                  <h3>复现用的片段</h3>
+                  <pre><code>def calibrate(scores, s=1.0, tau=0.07):
+    # one scalar per retriever, not per document
+    return (s * scores / tau).softmax(dim=-1)</code><button class="copy-code-button">复制</button></pre>
+
+                  <h2>三、结果与疑问</h2>
+                  <p>表 2 的主对比，我按论文的编号重抄了一遍：</p>
+                  <table>
+                    <thead>
+                      <tr><th>配置</th><th>预算</th><th>准确率</th><th>提升</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr><td>双塔 + 交叉编码器（校准）</td><td>32k</td><td>71.4</td><td>+6.8</td></tr>
+                      <tr><td>双塔 + 交叉编码器</td><td>32k</td><td>64.6</td><td>—</td></tr>
+                      <tr><td>BM25</td><td>32k</td><td>58.2</td><td>−6.4</td></tr>
+                      <tr><td>长上下文基线</td><td>256k</td><td>69.9</td><td>−1.5</td></tr>
+                    </tbody>
+                  </table>
+
+                  <div class="callout" data-callout="note">
+                    <div class="callout-title">
+                      <div class="callout-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>
+                      </div>
+                      <div class="callout-title-inner">待验证</div>
+                    </div>
+                    <div class="callout-content">
+                      <p>「换口径后仍领先 2.1 分」只在表 2 上核对过，图 4 的曲线还没有复现。</p>
+                    </div>
+                  </div>
+
+                  <h4>接下来要做</h4>
+                  <ul class="contains-task-list">
+                    <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked disabled /> 复现 32k 预算下的表 2</li>
+                    <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked disabled /> 把标量换到 BM25 上重拟合一次</li>
+                    <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled /> 读第 6 节的领域迁移讨论</li>
+                  </ul>
+
+                  <figure>
+                    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 260'%3E%3Crect width='640' height='260' fill='%23fdfcf8'/%3E%3Cline x1='48' y1='216' x2='592' y2='216' stroke='%23d9d3c6'/%3E%3Crect x='64' y='152' width='56' height='64' fill='%23bfb8a9'/%3E%3Crect x='144' y='126' width='56' height='90' fill='%23bfb8a9'/%3E%3Crect x='224' y='106' width='56' height='110' fill='%23bfb8a9'/%3E%3Crect x='304' y='92' width='56' height='124' fill='%23bfb8a9'/%3E%3Crect x='384' y='76' width='56' height='140' fill='%23bfb8a9'/%3E%3Crect x='464' y='40' width='56' height='176' fill='%23a8583a'/%3E%3C/svg%3E" alt="准确率随上下文预算变化的柱状图" />
+                    <figcaption>图 1 · 校准后的第一阶段（陶土色）在 64k 之后仍在上升，未校准的基线已经走平。</figcaption>
+                  </figure>
+
+                  <hr />
+
+                  <p>
+                    标注一致性用 Krippendorff's α 衡量<sup class="footnote-ref"><a href="#fn-1" id="fnref-1">1</a></sup>，
+                    两轮标注落在 0.81。原文在
+                    <a href="https://arxiv.org" class="external-link" target="_blank" rel="noopener">arXiv</a>，
+                    代码还没放出来。按 <kbd>⌘</kbd> + <kbd>F</kbd> 搜 “span dilution” 能跳到第 3 节。
+                  </p>
+
+                  <div class="footnotes">
+                    <ol>
+                      <li id="fn-1">Krippendorff, K. <em>Content Analysis: An Introduction to Its Methodology</em>, 2004. <a href="#fnref-1" class="footnote-backref">↩</a></li>
+                    </ol>
+                  </div>
+                </div>
+
+                <div class="pl-markdown__loading" id="mdLoading" hidden>
+                  <span class="pl-dots" aria-label="正在载入"><i></i><i></i><i></i></span>
+                  <p>正在排版这篇笔记…</p>
+                </div>
+
+                <div class="pl-markdown__empty" id="mdEmpty" hidden>
+                  <h2 class="pl-markdown__empty-title">这篇笔记还是空的</h2>
+                  <p>写点什么，或者换一篇打开。</p>
+                  <button class="pl-btn pl-btn--ghost">打开文件</button>
+                </div>
+              </article>
+
+              <!-- selection popover, absolutely positioned inside the scroll container -->
+              <div class="pl-popover is-translating" id="popover" role="dialog" aria-label="选中文字操作">
+                <div class="pl-popover__bar" role="toolbar" aria-label="选中文字操作">
+                  <button class="is-primary" aria-label="翻译">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+                    翻译
+                  </button>
+                  <button aria-label="问 AI">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>
+                    问 AI
+                  </button>
+                  <button aria-label="复制">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    复制
+                  </button>
+                </div>
+
+                <div class="pl-popover__panel">
+                  <div class="pl-popover__head">
+                    <span class="pl-popover__label">翻译</span>
+                    <button class="pl-langchip" aria-label="翻译目标语言：简体中文">
+                      简体中文
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    <button class="pl-icon-btn pl-icon-btn--sm" aria-label="关闭翻译">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                  </div>
+
+                  <div class="pl-popover__body" data-pv="stream">
+                    它们把论文压缩成彼此重叠的短片段，再逐段独立打分。
+                  </div>
+
+                  <div class="pl-popover__body" data-pv="loading" hidden>
+                    <span class="pl-dots" aria-label="正在翻译"><i></i><i></i><i></i></span>
+                  </div>
+
+                  <div class="pl-popover__body" data-pv="error" hidden>
+                    <div class="pl-error">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                      <div>
+                        翻译失败，请稍后再试。
+                        <span class="pl-error__hint">若持续失败，请在设置中检查接口地址与密钥。</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="pl-popover__actions">
+                    <button class="pl-btn-text" data-action="copy">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                      复制译文
+                    </button>
+                    <button class="pl-btn-text" data-pv="retry" hidden>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                      重试
+                    </button>
+                    <button class="pl-btn-text is-accent">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5"/><path d="M4 15h11a4 4 0 0 0 4-4V4"/></svg>
+                      追问
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============================ CHAT ============================ -->
+            <aside class="pl-chat" id="chat" data-open="true">
+              <div class="pl-chat__head">
+                <span class="pl-eyebrow" id="chatEyebrow">PaperLens · 24 页</span>
+                <h2 id="chatTitle">论文对话</h2>
+                <div class="pl-chat__actions">
+                  <button class="pl-icon-btn pl-icon-btn--sm" aria-label="新对话" title="新对话">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                  </button>
+                  <button class="pl-icon-btn pl-icon-btn--sm" aria-label="关闭对话" title="关闭对话">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="pl-chat__messages" id="thread">
+                <div class="pl-msg pl-msg--user">
+                  <div class="pl-msg__meta">你 · 14:32</div>
+                  <div class="pl-msg__body">第 3 节的实验和 LongBench 的评测口径有什么不同？</div>
+                </div>
+
+                <div class="pl-msg pl-msg--assistant">
+                  <div class="pl-msg__meta">PaperLens</div>
+                  <details class="pl-reasoning">
+                    <summary class="pl-reasoning__summary">
+                      <span class="pl-reasoning__chevron"></span>
+                      <span class="pl-reasoning__label">思考过程</span>
+                      <span class="pl-reasoning__state is-done">已完成</span>
+                    </summary>
+                    <div class="pl-reasoning__body">先看第 3 节的实验设置，再和 LongBench 的协议对照。两处差别主要在切分与指标：本文按整篇论文切分，LongBench 用 4k 滑窗；本文报答案准确率，LongBench 报片段 F1。若把口径统一到片段级，领先幅度应该会收窄，需要用第 5 页表 2 的数字确认。</div>
+                  </details>
+                  <div class="pl-msg__body markdown-rendered">
+                    <p>主要差别在切分与指标两处：</p>
+                    <ul>
+                      <li><strong>切分</strong>：本文按整篇论文切分，LongBench 用 4k 滑窗。</li>
+                      <li><strong>指标</strong>：本文看答案准确率，LongBench 看片段 F1。</li>
+                    </ul>
+                    <blockquote>第 5 页 · 表 2</blockquote>
+                    <p>按片段级口径重算，领先幅度从 6.8 分收窄到 2.1 分。</p>
+                  </div>
+                  <div class="pl-msg__foot">
+                    <button class="pl-icon-btn" aria-label="复制回答">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    </button>
+                    <button class="pl-icon-btn" aria-label="重新生成">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                    </button>
+                  </div>
+                  <div class="pl-msg__usage">缓存命中 1,234 tokens</div>
+                </div>
+
+                <div class="pl-msg pl-msg--user">
+                  <div class="pl-msg__meta">你 · 14:36</div>
+                  <div class="pl-msg__body">24 页以上的文档里，还稳吗？</div>
+                </div>
+
+                <div class="pl-msg pl-msg--assistant pl-msg--streaming">
+                  <div class="pl-msg__meta">正在生成</div>
+                  <details class="pl-reasoning" open>
+                    <summary class="pl-reasoning__summary">
+                      <span class="pl-reasoning__chevron"></span>
+                      <span class="pl-reasoning__label">思考过程</span>
+                      <span class="pl-reasoning__state">正在思考…</span>
+                    </summary>
+                    <div class="pl-reasoning__body">问题在问长度对稳定性的影响，应该回到第 4 节的分段实验。
+表 3 给了 8k、16k、32k、40k 四档，增益随长度单调上升，所以「还稳吗」要先确认他说的是召回还是答案质量。
+召回在第 4.2 节已经饱和，40 页以后基本持平；答案质量才是 8.3 分那组数据。
+需要说明 40 页以上样本只有 12 篇，置信区间偏宽，不能把 8.3 分当成线性外推。
+另外默认配置只保留最近 6 轮对话，长文档时上下文预算会先被对话占掉，这一点要在回答里提醒。
+如果用户实际读的是 60 页以上的综述，建议改用「当前页」范围，避免把整篇塞进上下文。
+最后用一句可执行的建议收尾，不要重复表 3 的数字。</div>
+                  </details>
+                  <div class="pl-msg__body markdown-rendered">
+                    <p>稳。文档越长，差距越明显：40 页以上时增益 8.3 分，20 页以下是 3.1 分。这也是我们判断它来自第一阶段的原因——</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- chat empty state -->
+              <div class="pl-chat__messages" id="emptyChat" hidden>
+                <div class="pl-empty">
+                  <span class="pl-empty__mark">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg>
+                  </span>
+                  <h3 class="pl-empty__title">从这篇论文开始</h3>
+                  <p class="pl-empty__hint">回答会标出原文位置，随时可以接着追问。</p>
+                  <div class="pl-empty__label">可以这样问</div>
+                  <div class="pl-suggestions">
+                    <button class="pl-suggestion">
+                      <span class="pl-suggestion__index">01</span>
+                      <span class="pl-suggestion__text">用三句话概括这篇论文</span>
+                      <span class="pl-suggestion__arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+                    </button>
+                    <button class="pl-suggestion">
+                      <span class="pl-suggestion__index">02</span>
+                      <span class="pl-suggestion__text">第 3 节的实验设计有什么问题？</span>
+                      <span class="pl-suggestion__arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+                    </button>
+                    <button class="pl-suggestion">
+                      <span class="pl-suggestion__index">03</span>
+                      <span class="pl-suggestion__text">这篇工作有哪些局限？</span>
+                      <span class="pl-suggestion__arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+                    </button>
+                  </div>
+                  <p class="pl-empty__foot">对话默认读取整篇论文，可在左下角收窄范围。</p>
+                </div>
+              </div>
+
+              <div class="pl-chat__composer">
+                <div class="pl-quote">
+                  <div class="pl-quote__text">
+                    <span class="pl-quote__src">引用 · 第 1 页 · 引言</span>
+                    they compress a manuscript into short, overlapping chunks, score each one independently…
+                  </div>
+                  <button class="pl-quote__remove" aria-label="移除引用">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+
+                <textarea rows="1" aria-label="向论文提问" placeholder="就这篇论文提问…">按 LongBench 的切分重跑，成本高吗？</textarea>
+
+                <div class="pl-composer__actions">
+                  <button class="pl-scope" aria-haspopup="menu" aria-expanded="false">
+                    <span class="pl-scope__dot"></span>
+                    整篇论文
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                  </button>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <span class="pl-composer__hint">Enter 发送</span>
+                    <button class="pl-send" aria-label="发送">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <!-- ============================ WELCOME ============================ -->
+          <div class="pl-welcome" id="welcome" hidden>
+            <div class="pl-welcome__inner">
+              <div class="pl-welcome__mark" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="pl-eyebrow">PaperLens</span>
+              <h1>打开一篇论文或笔记</h1>
+              <p class="pl-welcome__lede">
+                PDF 与 Markdown 都读得，解析与排版都在本机完成。选中一段就地翻译，或把它带进对话里接着问。
+              </p>
+
+              <div class="pl-welcome__picker">
+                <div class="pl-welcome__actions">
+                  <button class="pl-btn pl-btn--primary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                    打开文件
+                  </button>
+                  <button class="pl-btn pl-btn--ghost">从书库选择</button>
+                </div>
+                <p class="pl-welcome__drop">支持 PDF 与 Markdown，也可以直接拖进这个窗口</p>
+              </div>
+
+              <div class="pl-recent">
+                <div class="pl-recent__head">
+                  <span class="pl-recent__title">最近打开</span>
+                  <button class="pl-recent__all">全部文件</button>
+                </div>
+                <button class="pl-recent__row">
+                  <span class="pl-recent__icon is-note">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
+                  </span>
+                  <span class="pl-recent__name">长文档检索：读后笔记</span>
+                  <span class="pl-recent__meta">笔记 · 今天</span>
+                </button>
+                <button class="pl-recent__row">
+                  <span class="pl-recent__icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                  </span>
+                  <span class="pl-recent__name">Calibrated Retrieval for Long-Form Scientific Reading.pdf</span>
+                  <span class="pl-recent__meta">Papers/Retrieval · 第 24 页 · 今天</span>
+                </button>
+                <button class="pl-recent__row">
+                  <span class="pl-recent__icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                  </span>
+                  <span class="pl-recent__name">Situated Retrieval in Clinical Notes.pdf</span>
+                  <span class="pl-recent__meta">Clinical · 第 18 页 · 昨天</span>
+                </button>
+                <button class="pl-recent__row">
+                  <span class="pl-recent__icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                  </span>
+                  <span class="pl-recent__name">A Survey of Document Agents.pdf</span>
+                  <span class="pl-recent__meta">Surveys · 第 41 页 · 上周</span>
+                </button>
+              </div>
+
+              <div class="pl-tips">
+                <div class="pl-tip"><span class="pl-tip__n">01</span><span>选中文字，点<strong>「翻译」</strong>就地读，点<strong>「问 AI」</strong>带进对话。</span></div>
+                <div class="pl-tip"><span class="pl-tip__n">02</span><span>对话默认读整篇文档，可在左下角收窄到当前页。</span></div>
+                <div class="pl-tip"><span class="pl-tip__n">03</span><span>PDF 解析与笔记排版都在本机完成，只有提问会离开书库。</span></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- QA controls (preview only) -->
+<div class="pv-qa" role="group" aria-label="预览控制">
+  <span class="pv-qa__brand">PaperLens · 预览</span>
+  <div class="pv-qa__group">
+    <span class="pv-qa__label">主题</span>
+    <button data-theme="light" aria-pressed="true">浅色</button>
+    <button data-theme="dark" aria-pressed="false">深色</button>
+  </div>
+  <div class="pv-qa__group">
+    <span class="pv-qa__label">视图</span>
+    <button data-view="reader" aria-pressed="true">阅读</button>
+    <button data-view="markdown" aria-pressed="false">笔记</button>
+    <button data-view="empty-chat" aria-pressed="false">空对话</button>
+    <button data-view="welcome" aria-pressed="false">欢迎页</button>
+  </div>
+  <div class="pv-qa__group" id="reasoningControls">
+    <span class="pv-qa__label">思考过程</span>
+    <button data-reasoning="closed" aria-pressed="false">收起</button>
+    <button data-reasoning="open" aria-pressed="false">展开</button>
+  </div>
+  <div class="pv-qa__group" id="mdStates" hidden>
+    <span class="pv-qa__label">笔记状态</span>
+    <button data-md="body" aria-pressed="true">正文</button>
+    <button data-md="loading" aria-pressed="false">载入中</button>
+    <button data-md="empty" aria-pressed="false">空笔记</button>
+  </div>
+  <div class="pv-qa__group">
+    <span class="pv-qa__label">选区</span>
+    <button data-pop="stream" aria-pressed="true">翻译中</button>
+    <button data-pop="loading" aria-pressed="false">等待</button>
+    <button data-pop="error" aria-pressed="false">失败</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var doc = document.getElementById('document');
+  var sel = document.querySelector('.pv-sel');
+  var pop = document.getElementById('popover');
+  var thread = document.getElementById('thread');
+  var emptyChat = document.getElementById('emptyChat');
+  var welcome = document.getElementById('welcome');
+  var toolbar = document.querySelector('.pl-toolbar');
+  var body = document.querySelector('.pl-body');
+  var chat = document.getElementById('chat');
+  var chatToggle = document.getElementById('chatToggle');
+
+  var reader = document.getElementById('reader');
+  var pages = document.getElementById('pages');
+  var markdownDoc = document.getElementById('markdownDoc');
+  var mdContent = document.getElementById('mdContent');
+  var mdLoading = document.getElementById('mdLoading');
+  var mdEmpty = document.getElementById('mdEmpty');
+  var mdStates = document.getElementById('mdStates');
+  var chatEyebrow = document.getElementById('chatEyebrow');
+  var chatTitle = document.getElementById('chatTitle');
+  var scopeLabel = document.querySelector('.pl-scope > span:not(.pl-scope__dot)');
+  var composerInput = document.querySelector('.pl-chat__composer textarea');
+  var progressBar = document.querySelector('.pl-progress__bar');
+
+  /* ---------- popover placement ---------- */
+  function placePopover() {
+    if (!pop || pop.hidden || body.hidden) return;
+    if (reader.classList.contains('is-markdown')) return;
+    var dr = doc.getBoundingClientRect();
+    var sr = sel.getBoundingClientRect();
+    var pw = pop.offsetWidth;
+    var ph = pop.offsetHeight;
+    var gap = 9;
+
+    // content coordinates inside the scroll container
+    var selectionTop = sr.top - dr.top + doc.scrollTop;
+    var selectionBottom = sr.bottom - dr.top + doc.scrollTop;
+    var left = sr.left - dr.left + doc.scrollLeft + sr.width / 2 - pw / 2;
+
+    var maxLeft = doc.clientWidth - pw - 10;
+    left = Math.max(10, Math.min(left, maxLeft));
+
+    var top = selectionTop - ph - gap;
+    var placement = 'above';
+    if (top < doc.scrollTop + 6) {
+      top = selectionBottom + gap;
+      placement = 'below';
+    }
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+    pop.dataset.placement = placement;
+    pop.classList.add('is-placed');
+  }
+
+  /* ---------- theme ---------- */
+  function setTheme(name) {
+    app.classList.toggle('theme-dark', name === 'dark');
+    app.classList.toggle('theme-light', name !== 'dark');
+    document.querySelectorAll('[data-theme]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.theme === name));
+    });
+    requestAnimationFrame(placePopover);
+  }
+  document.querySelectorAll('[data-theme]').forEach(function (b) {
+    b.addEventListener('click', function () { setTheme(b.dataset.theme); });
+  });
+
+  /* ---------- view ---------- */
+  function applyKind(kind) {
+    var isMd = kind === 'markdown';
+    reader.classList.toggle('is-markdown', isMd);
+    reader.setAttribute('data-kind', kind);
+    pages.hidden = isMd;
+    markdownDoc.hidden = !isMd;
+    mdStates.hidden = !isMd;
+    if (progressBar) progressBar.style.width = isMd ? '34%' : '5%';
+
+    chatEyebrow.textContent = isMd ? 'PaperLens · 笔记' : 'PaperLens · 24 页';
+    chatTitle.textContent = isMd ? '笔记对话' : '论文对话';
+    if (scopeLabel) scopeLabel.textContent = isMd ? '整篇笔记' : '整篇论文';
+    composerInput.placeholder = isMd ? '就这篇笔记提问…' : '就这篇论文提问…';
+    composerInput.setAttribute('aria-label', isMd ? '向笔记提问' : '向论文提问');
+
+    var titleEl = document.querySelector('.pl-title');
+    if (titleEl) {
+      titleEl.textContent = isMd
+        ? '长文档检索：读后笔记'
+        : 'Calibrated Retrieval for Long-Form Scientific Reading';
+      titleEl.setAttribute('title', titleEl.textContent);
+    }
+
+    var quoteSrc = document.querySelector('.pl-quote__src');
+    if (quoteSrc) quoteSrc.textContent = isMd ? '引用 · 笔记' : '引用 · 第 1 页 · 引言';
+
+    if (isMd || kind === 'welcome') pop.classList.remove('is-placed');
+    else requestAnimationFrame(placePopover);
+  }
+
+  function setView(name) {
+    var isWelcome = name === 'welcome';
+    var isMd = name === 'markdown';
+    var tabName = document.querySelector('.pv-tab__name');
+    if (tabName) {
+      tabName.textContent = isWelcome
+        ? 'PaperLens'
+        : isMd
+          ? '长文档检索读后笔记.md'
+          : 'Calibrated Retrieval.pdf';
+    }
+    toolbar.hidden = isWelcome;
+    body.hidden = isWelcome;
+    welcome.hidden = !isWelcome;
+    applyKind(isWelcome ? 'welcome' : isMd ? 'markdown' : 'pdf');
+
+    var quote = document.querySelector('.pl-quote');
+    var composer = composerInput;
+    if (name === 'empty-chat') {
+      thread.hidden = true;
+      emptyChat.hidden = false;
+      quote.hidden = true;
+      composer.dataset.draft = composer.value;
+      composer.value = '';
+    } else {
+      thread.hidden = false;
+      emptyChat.hidden = true;
+      quote.hidden = false;
+      if (composer.dataset.draft) composer.value = composer.dataset.draft;
+    }
+    if (window.__plGrow) window.__plGrow();
+
+    doc.scrollTop = 0;
+
+    document.querySelectorAll('[data-view]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.view === name));
+    });
+  }
+  document.querySelectorAll('[data-view]').forEach(function (b) {
+    b.addEventListener('click', function () { setView(b.dataset.view); });
+  });
+
+  /* ---------- markdown sub-states ---------- */
+  function setMdState(state) {
+    mdContent.hidden = state !== 'body';
+    mdLoading.hidden = state !== 'loading';
+    mdEmpty.hidden = state !== 'empty';
+    document.querySelectorAll('[data-md]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.md === state));
+    });
+  }
+  document.querySelectorAll('[data-md]').forEach(function (b) {
+    b.addEventListener('click', function () { setMdState(b.dataset.md); });
+  });
+
+  /* ---------- popover state ---------- */
+  var retry = pop.querySelector('[data-pv="retry"]');
+  function setPop(state) {
+    pop.classList.toggle('is-translating', state === 'stream');
+    pop.classList.toggle('is-error', state === 'error');
+    pop.querySelectorAll('[data-pv]').forEach(function (el) {
+      if (el.classList.contains('pl-popover__body')) el.hidden = el.dataset.pv !== state;
+    });
+    retry.hidden = state !== 'error';
+    copyBtn.hidden = state === 'error';
+    document.querySelectorAll('[data-pop]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.pop === state));
+    });
+    requestAnimationFrame(placePopover);
+  }
+  document.querySelectorAll('[data-pop]').forEach(function (b) {
+    b.addEventListener('click', function () { setPop(b.dataset.pop); });
+  });
+
+  /* copy button micro-feedback */
+  var copyBtn = pop.querySelector('[data-action="copy"]');
+  copyBtn.addEventListener('click', function () {
+    var label = copyBtn.lastChild;
+    var prev = label.textContent;
+    label.textContent = '已复制';
+    setTimeout(function () { label.textContent = prev; }, 1400);
+  });
+
+  /* ---------- reasoning trace toggle ---------- */
+  var reasoningBlocks = Array.prototype.slice.call(
+    document.querySelectorAll('.pl-reasoning'),
+  );
+  var reasoningButtons = Array.prototype.slice.call(
+    document.querySelectorAll('[data-reasoning]'),
+  );
+  function syncReasoning() {
+    var open = reasoningBlocks.filter(function (d) { return d.open; }).length;
+    reasoningButtons.forEach(function (b) {
+      var wants = b.dataset.reasoning === 'open';
+      var pressed =
+        wants ? open === reasoningBlocks.length && open > 0 : open === 0;
+      b.setAttribute('aria-pressed', String(pressed));
+    });
+  }
+  function setReasoning(mode) {
+    reasoningBlocks.forEach(function (d) { d.open = mode === 'open'; });
+    syncReasoning();
+  }
+  reasoningButtons.forEach(function (b) {
+    b.addEventListener('click', function () { setReasoning(b.dataset.reasoning); });
+  });
+  reasoningBlocks.forEach(function (d) {
+    d.addEventListener('toggle', syncReasoning);
+  });
+  syncReasoning();
+
+  /* ---------- chat drawer toggle ---------- */
+  chatToggle.addEventListener('click', function () {
+    var open = chat.getAttribute('data-open') !== 'true';
+    chat.setAttribute('data-open', String(open));
+    chatToggle.classList.toggle('is-active', open);
+    chatToggle.setAttribute('aria-expanded', String(open));
+    document.getElementById('reader').setAttribute('data-chat-open', String(open));
+  });
+
+  /* ---------- composer auto-grow ---------- */
+  var ta = document.querySelector('.pl-chat__composer textarea');
+  function grow() {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 168) + 'px';
+  }
+  var sendBtn = document.querySelector('.pl-send');
+  var composerHint = document.querySelector('.pl-composer__hint');
+  function syncSend() {
+    var empty = ta.value.trim().length === 0;
+    sendBtn.disabled = empty;
+    composerHint.hidden = empty;
+  }
+  ta.addEventListener('input', function () { grow(); syncSend(); });
+  window.__plGrow = function () { grow(); syncSend(); };
+
+  /* ---------- init ---------- */
+  doc.scrollTop = 0;
+  grow();
+  syncSend();
+  // keep the newest turn in view, like a real conversation
+  thread.scrollTop = thread.scrollHeight;
+  setView('reader');
+  setPop('stream');
+  setMdState('body');
+
+  // deep links for QA screenshots, combinable with "+":
+  //   #dark · #welcome · #empty-chat · #error · #reasoning
+  //   #markdown · #markdown+dark · #markdown+md-loading · #markdown+md-empty
+  var hash = location.hash.replace('#', '');
+  hash.split('+').forEach(function (token) {
+    if (token === 'dark') setTheme('dark');
+    if (token === 'welcome') setView('welcome');
+    if (token === 'empty-chat') setView('empty-chat');
+    if (token === 'markdown') setView('markdown');
+    if (token === 'md-loading') { setView('markdown'); setMdState('loading'); }
+    if (token === 'md-empty') { setView('markdown'); setMdState('empty'); }
+    if (token === 'error') setPop('error');
+    if (token === 'reasoning') setReasoning('open');
+    if (token === 'thread-top') thread.scrollTop = 0;
+    if (token === 'noqa') document.querySelector('.pv-qa').style.display = 'none';
+  });
+  if (!hash && window.innerWidth < 900) {
+    chat.setAttribute('data-open', 'false');
+    chatToggle.classList.remove('is-active');
+    chatToggle.setAttribute('aria-expanded', 'false');
+    document.getElementById('reader').setAttribute('data-chat-open', 'false');
+  }
+
+  requestAnimationFrame(placePopover);
+  window.addEventListener('resize', placePopover);
+  doc.addEventListener('scroll', placePopover, { passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placePopover);
+})();
+</script>
+</body>
+</html>

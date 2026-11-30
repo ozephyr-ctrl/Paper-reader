@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>PaperLens PDF engine smoke</title>
+    <script>
+      // Minimal Obsidian theme stand-ins so the production stylesheet renders.
+      document.documentElement.style.setProperty("--background-primary", "#1e1c1a");
+      document.documentElement.style.setProperty("--background-secondary", "#262320");
+      document.documentElement.style.setProperty("--text-normal", "#e8e2d8");
+      document.documentElement.style.setProperty("--text-muted", "#a39b8f");
+      document.documentElement.style.setProperty("--text-faint", "#7a736a");
+      document.documentElement.style.setProperty("--interactive-accent", "#a8583a");
+      document.documentElement.style.setProperty("--font-text", "-apple-system, 'Segoe UI', 'PingFang SC', sans-serif");
+    </script>
+    <link rel="stylesheet" href="../../styles.css" />
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        overflow: hidden;
+      }
+      #result,
+      #error {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        max-height: 40vh;
+        overflow: auto;
+        margin: 0;
+        padding: 12px;
+        background: rgb(0 0 0 / 0.78);
+        color: #f3efe8;
+        font: 12px/1.4 monospace;
+        border-radius: 6px;
+        white-space: pre-wrap;
+        z-index: 10;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pl-reader">
+      <div class="pl-document">
+        <div class="pl-pages"></div>
+      </div>
+    </div>
+    <script src="./bundle.js"></script>
+  </body>
+</html>

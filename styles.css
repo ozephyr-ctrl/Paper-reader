@@ -1,0 +1,3117 @@
+/* ==========================================================================
+   PaperLens · 阅读室
+   A quiet reading room for Obsidian.
+
+   Everything is scoped under `.pl-reader` / `.pl-popover` and prefixed `pl-`.
+   Accent is the plugin's own warm clay; set `--pl-accent: var(--interactive-accent)`
+   once on `.pl-reader` if you prefer to inherit the user's theme accent.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. Tokens
+   -------------------------------------------------------------------------- */
+
+.pl-reader,
+.pl-popover {
+  /* structure */
+  --pl-chat-w: 30%;
+  --pl-toolbar-h: 52px;
+  --pl-page-w: 720px;
+  --pl-page-gap: 32px;
+
+  /* geometry */
+  --pl-r-xs: 4px;
+  --pl-r-s: 6px;
+  --pl-r-m: 9px;
+  --pl-r-l: 13px;
+  --pl-r-pill: 999px;
+
+  /* accent — warm clay */
+  --pl-accent: #a8583a;
+  --pl-accent-ink: #8e4630;
+  --pl-on-accent: #fffaf6;
+  --pl-accent-wash: color-mix(in srgb, var(--pl-accent) 9%, transparent);
+  --pl-accent-wash-soft: color-mix(in srgb, var(--pl-accent) 5%, transparent);
+  --pl-accent-line: color-mix(in srgb, var(--pl-accent) 26%, transparent);
+
+  /* neutrals derived from the theme, warmed by a whisper of accent */
+  --pl-hairline: color-mix(in srgb, var(--text-normal) 10%, transparent);
+  --pl-hairline-strong: color-mix(in srgb, var(--text-normal) 18%, transparent);
+  --pl-canvas: color-mix(
+    in srgb,
+    var(--pl-accent) 5%,
+    color-mix(in srgb, var(--text-normal) 3%, var(--background-secondary))
+  );
+  --pl-paper: #ffffff;
+  --pl-surface: var(--background-primary);
+  --pl-surface-sunk: color-mix(in srgb, var(--background-secondary) 62%, var(--background-primary));
+  --pl-hover: color-mix(in srgb, var(--text-normal) 6%, transparent);
+  --pl-hover-strong: color-mix(in srgb, var(--text-normal) 10%, transparent);
+
+  /* type */
+  --pl-serif: "Iowan Old Style", "Palatino Linotype", "Source Serif 4",
+    "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+  --pl-sans: var(--font-text, -apple-system, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+
+  /* motion */
+  --pl-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --pl-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* elevation */
+  --pl-shadow-page: 0 0 0 1px color-mix(in srgb, var(--text-normal) 7%, transparent),
+    0 2px 4px -1px rgba(38, 30, 20, 0.06), 0 30px 56px -32px rgba(38, 30, 20, 0.42);
+  --pl-shadow-panel: 0 0 0 1px var(--pl-hairline),
+    0 16px 40px -20px rgba(30, 24, 16, 0.28), 0 2px 6px -2px rgba(30, 24, 16, 0.12);
+  --pl-shadow-raise: 0 0 0 1px var(--pl-hairline),
+    0 10px 24px -14px rgba(30, 24, 16, 0.3);
+}
+
+.theme-dark .pl-reader,
+.theme-dark .pl-popover,
+.pl-reader.theme-dark {
+  --pl-accent: #cf8a63;
+  --pl-accent-ink: #e2a683;
+  --pl-on-accent: #201812;
+  --pl-paper: #ffffff;
+  --pl-canvas: color-mix(
+    in srgb,
+    var(--pl-accent) 5%,
+    color-mix(in srgb, var(--text-normal) 3%, var(--background-secondary))
+  );
+  --pl-hairline: color-mix(in srgb, var(--text-normal) 12%, transparent);
+  --pl-hairline-strong: color-mix(in srgb, var(--text-normal) 22%, transparent);
+  --pl-hover: color-mix(in srgb, var(--text-normal) 8%, transparent);
+  --pl-hover-strong: color-mix(in srgb, var(--text-normal) 13%, transparent);
+  --pl-shadow-page: 0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 3px 8px -2px rgba(0, 0, 0, 0.5), 0 30px 60px -26px rgba(0, 0, 0, 0.72);
+  --pl-shadow-panel: 0 0 0 1px var(--pl-hairline),
+    0 20px 48px -18px rgba(0, 0, 0, 0.7), 0 3px 8px -3px rgba(0, 0, 0, 0.45);
+  --pl-shadow-raise: 0 0 0 1px var(--pl-hairline),
+    0 12px 28px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* --------------------------------------------------------------------------
+   1. Shell & toolbar
+   -------------------------------------------------------------------------- */
+
+.pl-reader {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--pl-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.pl-reader *,
+.pl-reader *::before,
+.pl-reader *::after {
+  box-sizing: border-box;
+}
+
+/* zero-specificity reset so component rules always win */
+:where(.pl-reader, .pl-popover) button {
+  font-family: inherit;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Obsidian and our own flex layouts can out-specify the UA [hidden] rule */
+.pl-reader [hidden],
+.pl-popover [hidden] {
+  display: none !important;
+}
+
+/* Shared focus treatment */
+.pl-reader :is(button, input, textarea, [tabindex]):focus-visible,
+.pl-popover :is(button, [tabindex]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pl-accent) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.pl-toolbar {
+  position: relative;
+  z-index: 12;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 var(--pl-toolbar-h);
+  height: var(--pl-toolbar-h);
+  padding: 0 12px;
+  background: var(--background-primary);
+  border-bottom: 1px solid var(--pl-hairline);
+}
+
+.pl-toolbar__left,
+.pl-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pl-toolbar__right {
+  justify-content: flex-end;
+}
+
+.pl-toolbar__center {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* icon button ------------------------------------------------------------- */
+
+.pl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pl-r-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s var(--pl-ease), color 0.15s var(--pl-ease);
+}
+
+.pl-icon-btn:hover {
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+.pl-icon-btn:active {
+  background: var(--pl-hover-strong);
+}
+
+.pl-icon-btn.is-active {
+  background: var(--pl-accent-wash);
+  color: var(--pl-accent-ink);
+}
+
+.pl-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+}
+
+.pl-icon-btn--sm {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--pl-r-xs);
+}
+
+.pl-icon-btn--sm svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* title block ------------------------------------------------------------- */
+
+.pl-titleblock {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding-left: 2px;
+  line-height: 1.2;
+}
+
+.pl-eyebrow {
+  display: block;
+  font-family: var(--pl-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  color: var(--text-faint, var(--text-muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-title,
+.pl-titleblock .pl-title {
+  margin: 0;
+  font-family: var(--pl-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(46vw, 520px);
+}
+
+/* document kind chip (markdown mode only) --------------------------------- */
+/* Quiet stand-in for the page capsule: same slot, same weight, no navigation. */
+
+.pl-doc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--pl-r-pill);
+  background: var(--pl-surface-sunk);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-normal) 5%, transparent);
+  color: var(--text-muted);
+  font-family: var(--pl-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.045em;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pl-doc-chip svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.7;
+  color: var(--text-faint, var(--text-muted));
+}
+
+/* page indicator ---------------------------------------------------------- */
+
+.pl-page-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 30px;
+  padding: 0 3px;
+  border-radius: var(--pl-r-m);
+  background: var(--pl-surface-sunk);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-normal) 5%, transparent);
+}
+
+.pl-page-indicator .pl-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--pl-r-xs);
+}
+
+.pl-page-indicator .pl-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pl-page-input {
+  width: 34px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pl-r-xs);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--pl-sans);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 24px;
+}
+
+.pl-page-input:hover {
+  background: var(--pl-hover);
+}
+
+.pl-page-input:focus,
+.pl-page-input:focus-visible {
+  background: var(--background-primary);
+  box-shadow: inset 0 0 0 1px var(--pl-accent-line);
+  outline: none;
+}
+
+/* hide native spinners */
+.pl-page-input::-webkit-outer-spin-button,
+.pl-page-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pl-page-total {
+  padding-right: 6px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint, var(--text-muted));
+  white-space: nowrap;
+}
+
+/* zoom cluster ------------------------------------------------------------ */
+
+.pl-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 30px;
+  padding: 0 2px;
+  border-radius: var(--pl-r-m);
+}
+
+.pl-zoom-label {
+  min-width: 42px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pl-toolbar__divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--pl-hairline);
+}
+
+/* Markdown mode: the toolbar keeps identity + chat, drops paging and zoom.
+   Both hooks are honoured so the class and the data attribute can be set
+   independently without the toolbar falling apart. */
+.pl-reader:is(.is-markdown, [data-kind="markdown"])
+  .pl-toolbar
+  :is(.pl-page-indicator, .pl-zoom, .pl-fit-btn, .pl-toolbar__divider) {
+  display: none;
+}
+
+/* Safety net: the chip never shows in PDF mode, even if it is always rendered. */
+.pl-reader:not(.is-markdown):not([data-kind="markdown"]) .pl-doc-chip {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   2. Body · document · pages · progress
+   -------------------------------------------------------------------------- */
+
+.pl-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pl-document {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  background: var(--pl-canvas);
+  background-image: radial-gradient(
+    120% 60% at 50% 0,
+    color-mix(in srgb, var(--text-normal) 3.5%, transparent),
+    transparent 68%
+  );
+  scrollbar-gutter: stable;
+}
+
+.pl-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-items: safe center;
+  flex: 1 0 auto;
+  gap: var(--pl-page-gap);
+  padding: 34px 20px 88px;
+}
+
+.pl-page {
+  position: relative;
+  width: min(100%, var(--pl-page-w));
+  flex: 0 0 auto;
+  background: var(--pl-paper);
+  border-radius: 3px;
+  box-shadow: var(--pl-shadow-page);
+  overflow: hidden;
+  isolation: isolate;
+  animation: pl-page-in 0.5s var(--pl-ease-out) both;
+}
+
+.pl-pages > .pl-page:nth-child(1) {
+  animation-delay: 0.02s;
+}
+.pl-pages > .pl-page:nth-child(2) {
+  animation-delay: 0.06s;
+}
+.pl-pages > .pl-page:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.pl-page canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* PDF.js text layer: keep it selectable, only tint the selection */
+.pl-page .textLayer {
+  color-scheme: light;
+  -webkit-font-smoothing: subpixel-antialiased;
+}
+
+.pl-page .textLayer ::selection {
+  background: color-mix(in srgb, var(--pl-accent) 26%, transparent);
+  color: inherit;
+}
+
+.pl-page__skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    var(--pl-paper) 30%,
+    color-mix(in srgb, var(--text-normal) 4%, var(--pl-paper)) 50%,
+    var(--pl-paper) 70%
+  );
+  background-size: 220% 100%;
+  animation: pl-shimmer 1.6s linear infinite;
+}
+
+/* optional reading comfort: dim the rendered page in dark mode */
+.pl-reader.is-dim .pl-page canvas {
+  filter: brightness(0.88) contrast(1.02);
+  transition: filter 0.2s var(--pl-ease);
+}
+
+/* reading progress -------------------------------------------------------- */
+
+.pl-progress {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex: 0 0 2px;
+  height: 2px;
+  width: 100%;
+  background: color-mix(in srgb, var(--text-normal) 7%, transparent);
+  pointer-events: none;
+}
+
+.pl-progress__bar {
+  height: 100%;
+  width: 0;
+  background: var(--pl-accent);
+  border-radius: 0 2px 2px 0;
+  opacity: 0.85;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--pl-accent) 45%, transparent);
+  transition: width 0.12s linear;
+}
+
+/* --------------------------------------------------------------------------
+   3. Chat drawer
+   -------------------------------------------------------------------------- */
+
+.pl-chat {
+  position: relative;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 var(--pl-chat-w);
+  width: var(--pl-chat-w);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background-primary);
+  border-left: 1px solid var(--pl-hairline);
+  transition: flex-basis 0.24s var(--pl-ease), width 0.24s var(--pl-ease),
+    opacity 0.16s var(--pl-ease), border-color 0.16s;
+}
+
+.pl-chat > * {
+  min-width: 0;
+}
+
+.pl-chat:not([data-open="true"]) {
+  flex-basis: 0;
+  width: 0;
+  border-left-color: transparent;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pl-chat__head {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "eyebrow actions"
+    "title actions";
+  align-items: start;
+  gap: 2px 8px;
+  padding: 13px 12px 11px 16px;
+  border-bottom: 1px solid var(--pl-hairline);
+}
+
+.pl-chat__head > .pl-eyebrow {
+  grid-area: eyebrow;
+  margin-bottom: 3px;
+}
+
+.pl-chat__head > h2 {
+  grid-area: title;
+  margin: 0;
+  font-family: var(--pl-serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-normal);
+  line-height: 1.25;
+}
+
+.pl-chat__actions {
+  grid-area: actions;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: -2px;
+}
+
+/* messages ---------------------------------------------------------------- */
+
+.pl-chat__messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.pl-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  animation: pl-msg-in 0.32s var(--pl-ease-out) both;
+}
+
+.pl-msg__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-msg__meta::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.pl-msg--assistant .pl-msg__meta {
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-msg--user {
+  align-self: flex-end;
+  align-items: flex-end;
+  max-width: 88%;
+}
+
+.pl-msg--user .pl-msg__meta {
+  order: 2;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  font-weight: 500;
+}
+
+.pl-msg--user .pl-msg__meta::before {
+  display: none;
+}
+
+.pl-msg--user .pl-msg__body {
+  order: 1;
+  background: var(--pl-surface-sunk);
+  border-radius: 12px 12px 4px 12px;
+  padding: 8px 12px;
+  color: var(--text-normal);
+}
+
+/* assistant body: quiet prose, no bubble */
+.pl-msg__body {
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
+}
+
+.pl-msg__body.markdown-rendered > :first-child {
+  margin-top: 0;
+}
+
+.pl-msg__body.markdown-rendered > :last-child {
+  margin-bottom: 0;
+}
+
+.pl-msg__body.markdown-rendered p {
+  margin: 0 0 0.65em;
+}
+
+.pl-msg__body.markdown-rendered ul,
+.pl-msg__body.markdown-rendered ol {
+  margin: 0.2em 0 0.7em;
+  padding-left: 1.15em;
+}
+
+.pl-msg__body.markdown-rendered li {
+  margin: 0.18em 0;
+}
+
+.pl-msg__body.markdown-rendered li::marker {
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-msg__body.markdown-rendered strong {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.pl-msg__body.markdown-rendered blockquote {
+  margin: 0.6em 0;
+  padding: 2px 0 2px 11px;
+  border-left: 2px solid var(--pl-accent-line);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.pl-msg__body.markdown-rendered code {
+  font-family: var(--font-monospace, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.88em;
+  padding: 0.1em 0.36em;
+  border-radius: var(--pl-r-xs);
+  background: var(--pl-surface-sunk);
+  color: var(--text-normal);
+}
+
+.pl-msg__body.markdown-rendered pre {
+  margin: 0.6em 0;
+  padding: 10px 12px;
+  border-radius: var(--pl-r-s);
+  background: var(--pl-surface-sunk);
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pl-msg__body.markdown-rendered pre code {
+  padding: 0;
+  background: none;
+}
+
+.pl-msg__body.markdown-rendered a {
+  color: var(--pl-accent-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--pl-accent-line);
+  text-underline-offset: 2px;
+}
+
+.pl-msg__body.markdown-rendered hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--pl-hairline);
+}
+
+/* message actions under assistant replies */
+.pl-msg__foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  opacity: 0;
+  transition: opacity 0.16s var(--pl-ease);
+}
+
+.pl-msg:hover .pl-msg__foot,
+.pl-msg:focus-within .pl-msg__foot {
+  opacity: 1;
+}
+
+.pl-msg__foot .pl-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.pl-msg__foot .pl-icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* streaming caret */
+.pl-msg--streaming .pl-msg__body > *:last-child::after,
+.pl-msg--streaming .pl-msg__body:not(:has(> *))::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 1.02em;
+  margin-left: 2px;
+  vertical-align: -0.16em;
+  border-radius: 1px;
+  background: var(--pl-accent);
+  opacity: 0.75;
+  animation: pl-caret 1.05s steps(1) infinite;
+}
+
+.pl-msg--streaming .pl-msg__meta {
+  color: var(--pl-accent-ink);
+}
+
+/* chat empty state -------------------------------------------------------- */
+
+.pl-empty {
+  display: flex;
+  flex-direction: column;
+  margin-block: auto;
+  padding: 12px 2px 16px;
+}
+
+.pl-empty__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--pl-hairline);
+  color: var(--pl-accent-ink);
+  background: var(--pl-accent-wash-soft);
+}
+
+.pl-empty__mark svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.6;
+}
+
+.pl-empty__title {
+  margin: 0 0 5px;
+  font-family: var(--pl-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-normal);
+}
+
+.pl-empty__hint {
+  margin: 0 0 18px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-muted);
+  max-width: 30ch;
+}
+
+.pl-empty__label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-faint, var(--text-muted));
+  margin-bottom: 8px;
+}
+
+.pl-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pl-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px 9px 11px;
+  border: 1px solid var(--pl-hairline);
+  border-radius: var(--pl-r-m);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s var(--pl-ease), background-color 0.16s var(--pl-ease),
+    color 0.16s var(--pl-ease);
+}
+
+.pl-suggestion__index {
+  font-family: var(--pl-serif);
+  font-size: 10.5px;
+  color: var(--text-faint, var(--text-muted));
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.pl-suggestion__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pl-suggestion__arrow {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--text-faint, var(--text-muted));
+  opacity: 0;
+  transform: translateX(-3px);
+  transition: opacity 0.16s var(--pl-ease), transform 0.16s var(--pl-ease);
+}
+
+.pl-suggestion__arrow svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.8;
+}
+
+.pl-suggestion:hover {
+  border-color: var(--pl-hairline-strong);
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+.pl-suggestion:hover .pl-suggestion__arrow {
+  opacity: 1;
+  transform: translateX(0);
+  color: var(--pl-accent-ink);
+}
+
+.pl-empty__foot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pl-hairline);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-faint, var(--text-muted));
+}
+
+/* --------------------------------------------------------------------------
+   4. Composer
+   -------------------------------------------------------------------------- */
+
+.pl-chat__composer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--pl-hairline);
+  background: var(--background-primary);
+}
+
+/* quote chip */
+.pl-quote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px 7px 10px;
+  border-left: 2px solid var(--pl-accent);
+  border-radius: 2px var(--pl-r-s) var(--pl-r-s) 2px;
+  background: var(--pl-accent-wash-soft);
+  animation: pl-quote-in 0.22s var(--pl-ease-out) both;
+}
+
+.pl-quote__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pl-quote__src {
+  display: inline;
+  margin-right: 5px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pl-accent-ink);
+  opacity: 0.85;
+}
+
+.pl-quote__remove {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pl-r-xs);
+  background: transparent;
+  color: var(--text-faint, var(--text-muted));
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.pl-quote__remove:hover {
+  background: var(--pl-hover-strong);
+  color: var(--text-normal);
+}
+
+.pl-quote__remove svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.8;
+}
+
+/* textarea */
+.pl-chat__composer textarea {
+  width: 100%;
+  min-height: 40px;
+  max-height: 168px;
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--pl-hairline);
+  border-radius: var(--pl-r-m);
+  background: var(--pl-surface-sunk);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+  transition: border-color 0.16s var(--pl-ease), background-color 0.16s var(--pl-ease);
+}
+
+.pl-chat__composer textarea::placeholder {
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-chat__composer textarea:hover {
+  border-color: var(--pl-hairline-strong);
+}
+
+.pl-chat__composer textarea:focus {
+  outline: none;
+  border-color: var(--pl-accent-line);
+  background: var(--background-primary);
+  box-shadow: 0 0 0 3px var(--pl-accent-wash-soft);
+}
+
+.pl-composer__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pl-composer__hint {
+  font-size: 10.5px;
+  color: var(--text-faint, var(--text-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+/* scope chip */
+.pl-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--pl-r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.pl-scope:hover {
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+.pl-scope[aria-expanded="true"] {
+  border-color: var(--pl-hairline);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.pl-scope svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+  opacity: 0.7;
+}
+
+.pl-scope__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pl-accent);
+  opacity: 0.75;
+}
+
+/* send / stop */
+.pl-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pl-r-m);
+  background: var(--pl-accent);
+  color: var(--pl-on-accent);
+  cursor: pointer;
+  transition: background-color 0.15s var(--pl-ease), opacity 0.15s, transform 0.12s;
+}
+
+.pl-send svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+
+.pl-send:hover {
+  background: var(--pl-accent-ink);
+}
+
+.pl-send:active {
+  transform: scale(0.96);
+}
+
+.pl-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: var(--pl-accent);
+}
+
+.pl-send.is-stop {
+  background: var(--pl-surface-sunk);
+  color: var(--text-normal);
+  box-shadow: inset 0 0 0 1px var(--pl-hairline-strong);
+}
+
+.pl-send.is-stop:hover {
+  background: var(--pl-hover-strong);
+}
+
+/* --------------------------------------------------------------------------
+   5. Selection popover
+   -------------------------------------------------------------------------- */
+
+.pl-popover {
+  position: absolute;
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  font-family: var(--pl-sans);
+  font-size: 13px;
+  color: var(--text-normal);
+  animation: pl-pop-in 0.18s var(--pl-ease-out) both;
+}
+
+/* compact pill */
+.pl-popover__bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  padding: 2px;
+  border-radius: var(--pl-r-pill);
+  background: var(--background-primary);
+  box-shadow: var(--pl-shadow-raise);
+  overflow: hidden;
+}
+
+.pl-popover__bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--pl-r-pill);
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s var(--pl-ease), color 0.14s var(--pl-ease);
+}
+
+.pl-popover__bar button + button {
+  position: relative;
+}
+
+.pl-popover__bar button + button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--pl-hairline);
+}
+
+.pl-popover__bar button:hover {
+  background: var(--pl-hover);
+}
+
+.pl-popover__bar button svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.8;
+  opacity: 0.85;
+}
+
+.pl-popover__bar button.is-primary {
+  color: var(--pl-accent-ink);
+}
+
+.pl-popover__bar button.is-primary svg {
+  opacity: 1;
+}
+
+/* expanded panel */
+.pl-popover__panel {
+  width: 320px;
+  max-width: 100%;
+  margin-top: 7px;
+  padding: 11px 13px 9px;
+  border-radius: var(--pl-r-l);
+  background: var(--background-primary);
+  box-shadow: var(--pl-shadow-panel);
+  animation: pl-panel-in 0.2s var(--pl-ease-out) both;
+}
+
+.pl-popover__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.pl-popover__label {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-langchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  margin-left: -2px;
+  padding: 0 6px;
+  border: 1px solid var(--pl-hairline);
+  border-radius: var(--pl-r-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pl-langchip:hover {
+  border-color: var(--pl-hairline-strong);
+  color: var(--text-normal);
+}
+
+.pl-langchip svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.2;
+  opacity: 0.7;
+}
+
+.pl-popover__head .pl-icon-btn {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+}
+
+.pl-popover__head .pl-icon-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pl-popover__body {
+  min-height: 22px;
+  font-size: 13px;
+  line-height: 1.68;
+  color: var(--text-normal);
+  max-height: 168px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.pl-popover__body p {
+  margin: 0 0 0.5em;
+}
+
+.pl-popover__body p:last-child {
+  margin-bottom: 0;
+}
+
+/* loading dots */
+.pl-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+}
+
+.pl-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--pl-accent);
+  opacity: 0.35;
+  animation: pl-dot 1.05s var(--pl-ease) infinite;
+}
+
+.pl-dots i:nth-child(2) {
+  animation-delay: 0.14s;
+}
+
+.pl-dots i:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+.pl-popover.is-translating .pl-popover__body {
+  color: var(--text-normal);
+}
+
+.pl-popover.is-translating .pl-popover__body::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.14em;
+  border-radius: 1px;
+  background: var(--pl-accent);
+  opacity: 0.7;
+  animation: pl-caret 1.05s steps(1) infinite;
+}
+
+/* actions row */
+.pl-popover__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--pl-hairline);
+}
+
+.pl-popover__actions .pl-btn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--pl-r-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.pl-popover__actions .pl-btn-text:hover {
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+.pl-popover__actions .pl-btn-text.is-accent {
+  margin-left: auto;
+  color: var(--pl-accent-ink);
+}
+
+.pl-popover__actions .pl-btn-text svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.8;
+  opacity: 0.85;
+}
+
+/* error state */
+.pl-popover.is-error .pl-popover__body {
+  color: var(--text-normal);
+}
+
+.pl-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.pl-error svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--pl-accent-ink);
+  stroke-width: 1.8;
+}
+
+.pl-error__hint {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-faint, var(--text-muted));
+  font-size: 11px;
+}
+
+/* --------------------------------------------------------------------------
+   6. Welcome / no paper
+   -------------------------------------------------------------------------- */
+
+.pl-welcome {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 44px 24px 64px;
+  background: var(--pl-canvas);
+  background-image: radial-gradient(
+    90% 46% at 50% 8%,
+    color-mix(in srgb, var(--pl-accent) 7%, transparent),
+    transparent 70%
+  );
+}
+
+.pl-welcome__inner {
+  width: 100%;
+  max-width: 540px;
+  animation: pl-welcome-in 0.55s var(--pl-ease-out) both;
+}
+
+/* stacked paper mark */
+.pl-welcome__mark {
+  position: relative;
+  width: 62px;
+  height: 78px;
+  margin-bottom: 26px;
+}
+
+.pl-welcome__mark span {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  border: 1px solid var(--pl-hairline-strong);
+  background: var(--pl-paper);
+}
+
+.pl-welcome__mark span:nth-child(1) {
+  transform: rotate(-7deg) translate(-6px, 2px);
+  opacity: 0.5;
+}
+
+.pl-welcome__mark span:nth-child(2) {
+  transform: rotate(-3deg) translate(-2px, 1px);
+  opacity: 0.75;
+}
+
+.pl-welcome__mark span:nth-child(3) {
+  box-shadow: 0 8px 22px -12px rgba(35, 28, 18, 0.4);
+}
+
+.pl-welcome__mark span:nth-child(3)::before {
+  content: "";
+  position: absolute;
+  inset: 22% 15% 58%;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--pl-hairline-strong) 0 1px,
+    transparent 1px 7px
+  );
+  opacity: 0.85;
+}
+
+.pl-welcome__mark span:nth-child(3)::after {
+  content: "";
+  position: absolute;
+  left: 15%;
+  right: 42%;
+  top: 52%;
+  height: 2px;
+  background: var(--pl-accent);
+  opacity: 0.55;
+}
+
+.pl-welcome .pl-eyebrow {
+  margin-bottom: 10px;
+  font-size: 9.5px;
+  color: var(--pl-accent-ink);
+  opacity: 0.9;
+}
+
+.pl-welcome h1 {
+  margin: 0 0 10px;
+  font-family: var(--pl-serif);
+  font-size: clamp(26px, 3.4vw, 32px);
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  line-height: 1.2;
+  color: var(--text-normal);
+}
+
+.pl-welcome__lede {
+  margin: 0 0 22px;
+  max-width: 40ch;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--text-muted);
+}
+
+.pl-welcome__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--pl-r-m);
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s var(--pl-ease), border-color 0.15s var(--pl-ease),
+    color 0.15s var(--pl-ease);
+}
+
+.pl-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.pl-btn--primary {
+  background: var(--pl-accent);
+  color: var(--pl-on-accent);
+  box-shadow: 0 1px 2px rgba(40, 26, 18, 0.14);
+}
+
+.pl-btn--primary:hover {
+  background: var(--pl-accent-ink);
+}
+
+.pl-btn--ghost {
+  border-color: var(--pl-hairline);
+  color: var(--text-muted);
+}
+
+.pl-btn--ghost:hover {
+  border-color: var(--pl-hairline-strong);
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+/* file picker block ------------------------------------------------------- */
+/* A single, unmissable target: the whole welcome column leads here. */
+
+.pl-welcome__picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 2px;
+  padding: 16px 16px 14px;
+  border: 1px dashed color-mix(in srgb, var(--text-normal) 17%, transparent);
+  border-radius: var(--pl-r-l);
+  background: color-mix(in srgb, var(--background-primary) 58%, transparent);
+  transition: border-color 0.18s var(--pl-ease), background-color 0.18s var(--pl-ease);
+}
+
+.pl-welcome__picker .pl-welcome__actions {
+  margin-bottom: 0;
+}
+
+.pl-welcome__picker .pl-welcome__drop {
+  margin: 0;
+}
+
+.pl-welcome.is-dragover .pl-welcome__picker,
+.pl-welcome__picker:hover {
+  border-color: var(--pl-accent-line);
+}
+
+.pl-welcome.is-dragover .pl-welcome__picker {
+  background: var(--pl-accent-wash-soft);
+}
+
+.pl-welcome__drop {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: var(--text-faint, var(--text-muted));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pl-welcome__drop .pl-kbd {
+  margin: 0;
+}
+
+.pl-kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--pl-hairline);
+  border-bottom-width: 2px;
+  border-radius: var(--pl-r-xs);
+  background: var(--background-primary);
+  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+/* recent papers */
+.pl-recent {
+  margin-top: 30px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pl-hairline);
+}
+
+.pl-recent__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.pl-recent__title {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-recent__all {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint, var(--text-muted));
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pl-recent__all:hover {
+  color: var(--pl-accent-ink);
+}
+
+.pl-recent__row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 8px 9px 4px;
+  border: 0;
+  border-radius: var(--pl-r-s);
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s var(--pl-ease);
+}
+
+.pl-recent__row + .pl-recent__row {
+  box-shadow: inset 0 1px 0 var(--pl-hairline);
+}
+
+.pl-recent__row:hover {
+  background: var(--pl-hover);
+}
+
+.pl-recent__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--pl-r-xs);
+  color: var(--text-faint, var(--text-muted));
+  background: var(--pl-surface-sunk);
+}
+
+.pl-recent__icon svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.7;
+}
+
+/* notes read as notes: a warm tint instead of another paper sheet */
+.pl-recent__icon.is-note {
+  color: var(--pl-accent-ink);
+  background: var(--pl-accent-wash-soft);
+}
+
+.pl-recent__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-recent__meta {
+  flex: 0 1 auto;
+  max-width: 46%;
+  font-size: 10.5px;
+  color: var(--text-faint, var(--text-muted));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-recent__empty {
+  padding: 10px 4px;
+  font-size: 12px;
+  color: var(--text-faint, var(--text-muted));
+}
+
+/* tips */
+.pl-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pl-hairline);
+}
+
+.pl-tip {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.pl-tip__n {
+  font-family: var(--pl-serif);
+  font-size: 11px;
+  color: var(--pl-accent-ink);
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+  padding-top: 1px;
+}
+
+.pl-tip strong {
+  color: var(--text-normal);
+  font-weight: 500;
+}
+
+/* --------------------------------------------------------------------------
+   7. Optional library modal (native-ish list)
+   -------------------------------------------------------------------------- */
+
+.pl-library {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 320px;
+  font-family: var(--pl-sans);
+  color: var(--text-normal);
+}
+
+.pl-library__search {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--pl-hairline);
+  border-radius: var(--pl-r-m);
+  background: var(--pl-surface-sunk);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.pl-library__search:focus {
+  outline: none;
+  border-color: var(--pl-accent-line);
+  background: var(--background-primary);
+}
+
+.pl-library__list {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0 -6px;
+  padding: 2px 6px;
+}
+
+.pl-library .pl-recent__row {
+  padding: 8px 6px;
+}
+
+.pl-library__empty {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-faint, var(--text-muted));
+}
+
+/* --------------------------------------------------------------------------
+   8. Responsive
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  .pl-reader {
+    --pl-chat-w: 336px;
+  }
+}
+
+/* drawer becomes an overlay */
+@media (max-width: 900px) {
+  .pl-reader {
+    --pl-chat-w: min(380px, 92vw);
+  }
+
+  .pl-chat {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    flex: none;
+    width: var(--pl-chat-w);
+    box-shadow: -18px 0 48px -24px rgba(20, 16, 12, 0.45);
+    transition: transform 0.26s var(--pl-ease), opacity 0.18s var(--pl-ease),
+      visibility 0.26s;
+  }
+
+  .pl-chat > * {
+    min-width: 0;
+  }
+
+  .pl-chat:not([data-open="true"]) {
+    flex-basis: auto;
+    width: var(--pl-chat-w);
+    border-left-color: var(--pl-hairline);
+    opacity: 1;
+    visibility: hidden;
+    transform: translateX(100%);
+    pointer-events: none;
+  }
+
+  .pl-chat[data-open="true"] {
+    transform: none;
+  }
+
+  /* scrim behind the drawer */
+  .pl-chat[data-open="true"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--text-normal) 18%, transparent);
+    animation: pl-fade 0.2s var(--pl-ease) both;
+  }
+
+  .pl-pages {
+    padding: 26px 14px 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  .pl-toolbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .pl-toolbar__left,
+  .pl-toolbar__right {
+    gap: 4px;
+  }
+
+  .pl-titleblock .pl-eyebrow {
+    display: none;
+  }
+
+  .pl-title {
+    max-width: 42vw;
+    font-size: 13.5px;
+  }
+
+  .pl-toolbar__divider {
+    display: none;
+  }
+
+  .pl-page-indicator {
+    height: 28px;
+  }
+
+  .pl-page-input {
+    width: 28px;
+  }
+}
+
+@media (max-width: 560px) {
+  .pl-zoom {
+    display: none;
+  }
+
+  .pl-title {
+    max-width: 34vw;
+  }
+
+  .pl-page-total {
+    display: none;
+  }
+
+  .pl-welcome {
+    padding: 32px 18px 48px;
+  }
+
+  .pl-welcome__actions .pl-btn {
+    flex: 1 1 auto;
+  }
+
+  .pl-tips {
+    margin-top: 20px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. Markdown reading mode
+   -------------------------------------------------------------------------- */
+
+/* The article replaces the page stack inside the same scroll container, so the
+   progress bar and the canvas keep working untouched. Everything is scoped
+   under `.pl-markdown`; nothing leaks into Obsidian's own markdown views. */
+
+.pl-reader:is(.is-markdown, [data-kind="markdown"]) .pl-document {
+  background-image: radial-gradient(
+    118% 42% at 50% 0,
+    color-mix(in srgb, var(--pl-accent) 3.5%, transparent),
+    transparent 72%
+  );
+}
+
+.pl-reader .pl-markdown {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 62px 32px 132px;
+  font-family: var(--pl-sans);
+  font-size: 16.5px;
+  line-height: 1.78;
+  color: var(--text-normal);
+  overflow-wrap: break-word;
+  animation: none;
+}
+
+.pl-reader .pl-markdown > :first-child {
+  margin-top: 0;
+}
+
+.pl-reader .pl-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+/* headings ---------------------------------------------------------------- */
+
+.pl-reader .pl-markdown :is(h1, h2, h3) {
+  margin: 1.85em 0 0.52em;
+  font-family: var(--pl-serif);
+  font-weight: 600;
+  line-height: 1.26;
+  letter-spacing: 0.004em;
+  color: var(--text-normal);
+  scroll-margin-top: 20px;
+}
+
+.pl-reader .pl-markdown h1 {
+  margin-top: 0.1em;
+  margin-bottom: 0.62em;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.pl-reader .pl-markdown h2 {
+  font-size: 22px;
+}
+
+.pl-reader .pl-markdown h3 {
+  font-size: 18px;
+  letter-spacing: 0.002em;
+}
+
+.pl-reader .pl-markdown :is(h4, h5, h6) {
+  margin: 2em 0 0.45em;
+  font-family: var(--pl-sans);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+  color: var(--text-normal);
+}
+
+.pl-reader .pl-markdown h5 {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown h6 {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* prose ------------------------------------------------------------------- */
+
+.pl-reader .pl-markdown p {
+  margin: 0 0 1.02em;
+  text-wrap: pretty;
+}
+
+.pl-reader .pl-markdown :is(ul, ol) {
+  margin: 0 0 1.15em;
+  padding-left: 1.4em;
+}
+
+.pl-reader .pl-markdown li {
+  margin: 0.3em 0;
+}
+
+.pl-reader .pl-markdown li::marker {
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-reader .pl-markdown li > :is(ul, ol) {
+  margin: 0.3em 0 0.2em;
+}
+
+.pl-reader .pl-markdown li > p {
+  margin: 0 0 0.5em;
+}
+
+.pl-reader .pl-markdown li > p:last-child {
+  margin-bottom: 0;
+}
+
+/* blockquotes read as pulled quotes: serif, muted, ruled by clay */
+.pl-reader .pl-markdown blockquote {
+  margin: 1.55em 0;
+  padding: 0.1em 0 0.1em 1.25em;
+  border-left: 2px solid var(--pl-accent-line);
+  font-family: var(--pl-serif);
+  font-size: 1.02em;
+  line-height: 1.72;
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown blockquote p {
+  margin: 0 0 0.6em;
+}
+
+.pl-reader .pl-markdown blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.pl-reader .pl-markdown blockquote blockquote {
+  margin: 0.8em 0;
+  border-left-color: var(--pl-hairline-strong);
+  font-size: 0.97em;
+}
+
+.pl-reader .pl-markdown strong {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.pl-reader .pl-markdown em {
+  font-style: italic;
+}
+
+.pl-reader .pl-markdown mark {
+  padding: 0.05em 0.2em;
+  border-radius: 2px;
+  background: var(--pl-accent-wash);
+  color: var(--text-normal);
+}
+
+.pl-reader .pl-markdown del {
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown a {
+  color: var(--pl-accent-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--pl-accent-line);
+  text-underline-offset: 0.18em;
+  transition: color 0.14s var(--pl-ease), text-decoration-color 0.14s var(--pl-ease);
+}
+
+.pl-reader .pl-markdown a:hover {
+  color: var(--pl-accent);
+  text-decoration-color: var(--pl-accent);
+}
+
+.pl-reader .pl-markdown .external-link {
+  color: var(--text-faint, var(--text-muted));
+  padding-right: 1px;
+}
+
+.pl-reader .pl-markdown .external-link svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 1.8;
+  margin-left: 2px;
+}
+
+/* code -------------------------------------------------------------------- */
+
+.pl-reader .pl-markdown code {
+  padding: 0.14em 0.4em;
+  border-radius: var(--pl-r-xs);
+  background: var(--pl-surface-sunk);
+  color: var(--text-normal);
+  font-family: var(--font-monospace, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.86em;
+}
+
+.pl-reader .pl-markdown pre {
+  position: relative;
+  margin: 1.6em 0;
+  padding: 15px 17px;
+  border-radius: var(--pl-r-m);
+  background: var(--pl-surface-sunk);
+  box-shadow: inset 0 0 0 1px var(--pl-hairline);
+  font-size: 13px;
+  line-height: 1.68;
+  tab-size: 2;
+  overflow-x: auto;
+}
+
+.pl-reader .pl-markdown pre code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+/* Obsidian's own copy affordance: quiet until the block is touched */
+.pl-reader .pl-markdown pre .copy-code-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border: 1px solid var(--pl-hairline);
+  border-radius: var(--pl-r-xs);
+  background: var(--background-primary);
+  color: var(--text-faint, var(--text-muted));
+  font-family: var(--pl-sans);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s var(--pl-ease), color 0.15s var(--pl-ease),
+    border-color 0.15s var(--pl-ease);
+}
+
+.pl-reader .pl-markdown pre:hover .copy-code-button,
+.pl-reader .pl-markdown pre:focus-within .copy-code-button {
+  opacity: 1;
+}
+
+.pl-reader .pl-markdown pre .copy-code-button:hover {
+  border-color: var(--pl-hairline-strong);
+  color: var(--text-normal);
+}
+
+/* tables ------------------------------------------------------------------ */
+
+.pl-reader .pl-markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 1.6em 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.92em;
+  line-height: 1.55;
+}
+
+.pl-reader .pl-markdown :is(th, td) {
+  padding: 8px 16px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--pl-hairline);
+}
+
+.pl-reader .pl-markdown :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.pl-reader .pl-markdown th {
+  padding-top: 0;
+  font-size: 0.78em;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  border-bottom-color: var(--pl-hairline-strong);
+}
+
+.pl-reader .pl-markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.pl-reader .pl-markdown tbody tr:hover {
+  background: color-mix(in srgb, var(--text-normal) 3%, transparent);
+}
+
+/* media, rules, small marks ----------------------------------------------- */
+
+.pl-reader .pl-markdown img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.9em auto;
+  border-radius: var(--pl-r-s);
+  box-shadow: 0 0 0 1px var(--pl-hairline),
+    0 16px 34px -26px rgba(35, 28, 18, 0.5);
+}
+
+.pl-reader .pl-markdown figure {
+  margin: 1.9em 0;
+}
+
+.pl-reader .pl-markdown figure img {
+  margin-block: 0;
+}
+
+.pl-reader .pl-markdown figcaption {
+  margin-top: 0.7em;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-faint, var(--text-muted));
+  text-align: center;
+}
+
+.pl-reader .pl-markdown hr {
+  height: 1px;
+  margin: 2.7em 0;
+  border: 0;
+  background: var(--pl-hairline);
+}
+
+.pl-reader .pl-markdown kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--pl-hairline);
+  border-bottom-width: 2px;
+  border-radius: var(--pl-r-xs);
+  background: var(--background-primary);
+  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-size: 0.76em;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown .math-block {
+  margin: 1.5em 0;
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* callouts ---------------------------------------------------------------- */
+
+.pl-reader .pl-markdown .callout {
+  margin: 1.7em 0;
+  padding: 13px 16px;
+  border: 1px solid var(--pl-hairline);
+  border-left: 2px solid var(--pl-accent-line);
+  border-radius: 0 var(--pl-r-m) var(--pl-r-m) 0;
+  background: var(--pl-accent-wash-soft);
+}
+
+.pl-reader .pl-markdown .callout-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--pl-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: var(--text-normal);
+}
+
+.pl-reader .pl-markdown .callout-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--pl-accent-ink);
+}
+
+.pl-reader .pl-markdown .callout-icon svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.pl-reader .pl-markdown .callout-content {
+  margin-top: 6px;
+  font-size: 0.95em;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown .callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* task lists -------------------------------------------------------------- */
+
+.pl-reader .pl-markdown .contains-task-list {
+  padding-left: 0.15em;
+  list-style: none;
+}
+
+.pl-reader .pl-markdown .task-list-item {
+  list-style: none;
+}
+
+.pl-reader .pl-markdown .task-list-item-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0 0.55em 0 0;
+  vertical-align: -0.12em;
+  accent-color: var(--pl-accent);
+  cursor: pointer;
+}
+
+.pl-reader .pl-markdown .task-list-item.is-checked {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--pl-hairline-strong);
+}
+
+/* footnotes --------------------------------------------------------------- */
+
+.pl-reader .pl-markdown .footnotes {
+  margin-top: 3.4em;
+  padding-top: 1.2em;
+  border-top: 1px solid var(--pl-hairline);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown .footnotes ol {
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.pl-reader .pl-markdown .footnotes li {
+  margin: 0.35em 0;
+}
+
+.pl-reader .pl-markdown .footnote-ref {
+  font-size: 0.7em;
+  font-weight: 600;
+  line-height: 0;
+  vertical-align: super;
+}
+
+.pl-reader .pl-markdown .footnote-backref {
+  text-decoration: none;
+}
+
+/* states ------------------------------------------------------------------ */
+
+.pl-reader .pl-markdown__loading,
+.pl-reader .pl-markdown__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 104px 0 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-family: var(--pl-sans);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.pl-reader .pl-markdown__loading .pl-dots {
+  gap: 5px;
+  height: auto;
+}
+
+.pl-reader .pl-markdown__loading .pl-dots i {
+  width: 5px;
+  height: 5px;
+  opacity: 0.4;
+}
+
+.pl-reader .pl-markdown__loading p {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--text-faint, var(--text-muted));
+}
+
+.pl-reader .pl-markdown__empty {
+  max-width: 36ch;
+  margin: 0 auto;
+}
+
+.pl-reader .pl-markdown__empty::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  margin-bottom: 4px;
+  background: var(--pl-hairline-strong);
+}
+
+.pl-reader .pl-markdown__empty :is(h1, h2, h3, .pl-markdown__empty-title) {
+  margin: 0;
+  font-family: var(--pl-serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  color: var(--text-normal);
+}
+
+.pl-reader .pl-markdown__empty :is(p, .pl-markdown__empty-hint) {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.pl-reader .pl-markdown__empty :is(.pl-btn, .pl-btn--ghost) {
+  margin-top: 2px;
+}
+
+/* markdown at narrower widths */
+@media (max-width: 900px) {
+  .pl-reader .pl-markdown {
+    padding: 44px 24px 104px;
+  }
+}
+
+@media (max-width: 560px) {
+  .pl-reader .pl-markdown {
+    padding: 34px 20px 88px;
+    font-size: 16px;
+    line-height: 1.76;
+  }
+
+  .pl-reader .pl-markdown h1 {
+    font-size: 25px;
+  }
+
+  .pl-reader .pl-markdown h2 {
+    font-size: 19.5px;
+  }
+
+  .pl-reader .pl-markdown h3 {
+    font-size: 17px;
+  }
+
+  .pl-reader .pl-markdown pre {
+    padding: 13px 14px;
+    font-size: 12.5px;
+  }
+
+  .pl-reader .pl-markdown blockquote {
+    padding-left: 1em;
+  }
+
+  .pl-reader .pl-markdown table {
+    font-size: 0.88em;
+  }
+
+  .pl-reader .pl-markdown__loading,
+  .pl-reader .pl-markdown__empty {
+    padding-top: 68px;
+  }
+
+  .pl-reader .pl-doc-chip {
+    padding: 0 10px 0 9px;
+    font-size: 11px;
+  }
+}
+
+/* touch devices never hover: keep the copy affordance visible */
+@media (hover: none) {
+  .pl-reader .pl-markdown pre .copy-code-button {
+    opacity: 0.75;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9b. Chat · reasoning trace & cache usage (v0.2.3)
+
+   Both live inside an assistant `.pl-msg`, before the answer. They are
+   deliberately quieter than the answer: the trace is a native <details> that
+   starts closed, the cache line is a single row of small text. No new colours
+   are introduced — everything derives from the existing neutrals and clay.
+   -------------------------------------------------------------------------- */
+
+.pl-msg .pl-reasoning {
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--pl-sans);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pl-msg .pl-reasoning__summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 24px;
+  max-width: 100%;
+  margin: 0 0 0 -2px;
+  padding: 2px 5px 2px 3px;
+  border-radius: var(--pl-r-xs);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 0.15s var(--pl-ease), background-color 0.15s var(--pl-ease);
+}
+
+/* kill the native disclosure triangle in every engine */
+.pl-msg .pl-reasoning__summary::-webkit-details-marker {
+  display: none;
+}
+
+.pl-msg .pl-reasoning__summary::marker {
+  content: "";
+  font-size: 0;
+}
+
+.pl-msg .pl-reasoning__summary:hover {
+  background: var(--pl-hover);
+  color: var(--text-normal);
+}
+
+.pl-msg .pl-reasoning__summary:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pl-accent) 62%, transparent);
+  outline-offset: 2px;
+}
+
+.pl-msg .pl-reasoning__chevron {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  margin-right: 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  border-radius: 0 0 1px 0;
+  opacity: 0.7;
+  transform: rotate(-45deg);
+  transition: transform 0.18s var(--pl-ease), opacity 0.15s var(--pl-ease);
+}
+
+.pl-msg .pl-reasoning[open] .pl-reasoning__chevron {
+  opacity: 0.9;
+  transform: rotate(45deg);
+}
+
+.pl-msg .pl-reasoning__label {
+  flex: 0 0 auto;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.pl-msg .pl-reasoning__state {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+
+/* a breathing clay dot only while the model is still thinking */
+.pl-msg .pl-reasoning__state::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--pl-accent);
+  opacity: 0.55;
+  vertical-align: 0.12em;
+  animation: pl-think 1.5s var(--pl-ease) infinite;
+}
+
+.pl-msg .pl-reasoning__state:is(.is-done, [data-state="done"])::before {
+  display: none;
+}
+
+/* the revealed trace: contained, scrollable, small and muted */
+.pl-msg .pl-reasoning__body {
+  max-height: 240px;
+  margin: 7px 0 2px;
+  padding: 8px 11px 9px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 2px solid var(--pl-hairline-strong);
+  border-radius: 0 var(--pl-r-s) var(--pl-r-s) 0;
+  background: color-mix(in srgb, var(--text-normal) 3%, transparent);
+  scrollbar-width: thin;
+  scrollbar-color: var(--pl-hairline-strong) transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.66;
+  letter-spacing: 0.004em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pl-msg .pl-reasoning[open] > .pl-reasoning__body {
+  animation: pl-reasoning-in 0.18s var(--pl-ease-out) both;
+}
+
+/* cache usage: one quiet footer row, only rendered when hit > 0 */
+.pl-msg .pl-msg__usage {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: -2px;
+  color: var(--text-faint, var(--text-muted));
+  font-family: var(--pl-sans);
+  font-size: 10.5px;
+  line-height: 1.5;
+  letter-spacing: 0.015em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pl-msg .pl-msg__usage::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--pl-accent);
+  opacity: 0.5;
+}
+
+/* --------------------------------------------------------------------------
+   10. Motion preferences
+   -------------------------------------------------------------------------- */
+
+@keyframes pl-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.998);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-welcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-md-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-quote-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-caret {
+  0%,
+  49% {
+    opacity: 0.75;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pl-think {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  45% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+
+@keyframes pl-reasoning-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pl-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 0.9;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes pl-shimmer {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+@keyframes pl-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-reader *,
+  .pl-reader *::before,
+  .pl-reader *::after,
+  .pl-popover,
+  .pl-popover * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   PDF.js text layer · technical layout & selection rules
+   Appended from the pdfjs-dist v5/v6 `web/pdf_viewer.css` (.textLayer block),
+   scoped under `.pl-reader .pl-page .textLayer`. Required for TextLayer span
+   positioning, font scaling via `--total-scale-factor`, and native selection.
+   Aesthetic rules live above; this block only makes the overlay work.
+   ========================================================================== */
+
+.pl-reader .pl-page .textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pl-reader .pl-page .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.pl-reader .pl-page .textLayer > :not(.markedContent),
+.pl-reader .pl-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pl-reader .pl-page .textLayer .markedContent {
+  display: contents;
+}
+
+.pl-reader .pl-page .textLayer span[role="img"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.pl-reader .pl-page .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pl-reader .pl-page .textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+/* --------------------------------------------------------------------------
+   ItemView host: the reader owns the full tab (no default view padding)
+
+   `.view-content` is not a flex container by default, so `height: 100%` on the
+   reader could collapse when Obsidian's leaf wraps it differently. Making the
+   host a column flex box with a definite height is what removes the
+   "ribbon opens a blank tab" report — the reader always gets the whole tab.
+   -------------------------------------------------------------------------- */
+
+.view-content.paper-lens-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.view-content.paper-lens-view > .pl-reader {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Markdown notes have a single scope; keep the button as a quiet label. */
+.pl-scope.is-static {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.pl-scope.is-static svg {
+  display: none;
+}
+
+.pl-scope.is-static:hover {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Native reading-view host adjustments (v0.2.1)
+   Markdown is rendered inside Obsidian's own .markdown-preview-view /
+   .markdown-preview-sizer structure. The article itself owns the page
+   padding; the sizer must not create a second scroll or max-width.
+   -------------------------------------------------------------------------- */
+
+.pl-reader .pl-markdown.markdown-preview-view {
+  display: block;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  contain: none;
+  content-visibility: visible;
+  opacity: 1;
+  visibility: visible;
+  background: transparent;
+  animation: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pl-reader .pl-markdown .markdown-preview-sizer {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  contain: none;
+  content-visibility: visible;
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Last-resort readable text if the core preview renderer never draws. */
+.pl-reader .pl-markdown__fallback {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px 18px;
+  border: 1px solid var(--pl-hairline);
+  border-radius: var(--pl-r-m);
+  background: var(--pl-surface-sunk);
+  color: var(--text-normal);
+  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-size: 12.5px;
+  line-height: 1.72;
+}
+
+/* Follow-up chain toggle in the composer */
+.pl-scope.pl-followup.is-active {
+  border-color: var(--pl-accent-line);
+  background: var(--pl-accent-wash-soft);
+  color: var(--pl-accent-ink);
+}
+
+/* Composer: keep 追问 next to the scope chip, push hint/send to the right */
+.pl-composer__actions {
+  justify-content: flex-start;
+}
+
+.pl-composer__actions > div:last-child {
+  margin-left: auto;
+}
+
+/* PDF highlights: a transparent overlay over the text layer. */
+.pl-reader .pl-page .pl-highlight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pl-reader .pl-page .pl-highlight {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 2px;
+  background: var(--text-highlight-bg, color-mix(in srgb, var(--color-yellow, #ffd166) 38%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-yellow, #ffd166) 46%, transparent);
+  transition: background-color 0.14s var(--pl-ease), box-shadow 0.14s var(--pl-ease);
+}
+
+.pl-reader .pl-page .pl-highlight:hover {
+  background: color-mix(in srgb, var(--color-yellow, #ffd166) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-orange, #e8a33c) 65%, transparent);
+}
+
+/* Resizable chat drawer: invisible 6px grip on the drawer's left edge */
+.pl-reader .pl-chat-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--pl-chat-w) - 3px);
+  z-index: 22;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+  background: transparent;
+}
+
+.pl-reader .pl-chat-resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: transparent;
+  transition: background-color 0.15s var(--pl-ease);
+}
+
+.pl-reader .pl-chat-resizer:hover::before,
+.pl-reader .pl-chat-resizer:focus-visible::before,
+.pl-reader.is-resizing .pl-chat-resizer::before {
+  background: var(--pl-accent-line);
+}
+
+.pl-reader .pl-chat-resizer:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pl-accent) 55%, transparent);
+  outline-offset: -2px;
+}
+
+.pl-reader.is-resizing,
+.pl-reader.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.pl-reader.is-resizing .pl-chat {
+  transition: none;
+}
+
+.pl-reader[data-chat-open="false"] .pl-chat-resizer {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .pl-reader .pl-chat-resizer {
+    display: none;
+  }
+}
+
+/* Chat messages should always be selectable; copy controls stay reachable on touch. */
+.pl-chat .pl-msg__body,
+.pl-chat .pl-reasoning__body {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@media (hover: none) {
+  .pl-msg__foot {
+    opacity: 1;
+  }
+}

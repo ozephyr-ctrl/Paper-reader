@@ -1,0 +1,11 @@
+node_modules/
+main.js
+main.js.map
+data.json
+.DS_Store
+design/screenshots/
+pdf.worker.min.mjs
+tools/pdf-smoke/bundle.js
+tools/pdf-smoke/sample.pdf
+
+release/
