@@ -1,9 +1,9 @@
 {
   "id": "paper-lens",
   "name": "PaperLens",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "minAppVersion": "1.11.4",
   "description": "Read local PDF papers and Markdown notes with AI translation and chat.",
-  "author": "PaperLens contributors",
+  "author": "ozephyr-ctrl",
   "isDesktopOnly": false
 }
