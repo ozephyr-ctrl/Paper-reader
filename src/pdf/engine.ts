@@ -224,6 +224,16 @@ type RenderTextLayerFn = (
   options: TextLayerOptions,
 ) => RenderTextLayerTask | Promise<unknown> | void;
 
+/**
+ * The host window with the observer constructors. `Window` does not declare
+ * them (only the global object does), so name just the two members we use
+ * instead of widening the cast to the whole global scope.
+ */
+interface ObserverHostWindow extends Window {
+  IntersectionObserver?: typeof IntersectionObserver;
+  ResizeObserver?: typeof ResizeObserver;
+}
+
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.5;
 const PAGE_MARGIN = 600;
@@ -592,7 +602,7 @@ export class PdfViewer {
 
   private setupObservers(): void {
     this.io?.disconnect();
-    const view = this.ownerWindow as Window & typeof globalThis;
+    const view: ObserverHostWindow = this.ownerWindow;
     const IntersectionObserverCtor =
       view.IntersectionObserver ?? IntersectionObserver;
     const io = new IntersectionObserverCtor(
@@ -643,8 +653,6 @@ export class PdfViewer {
     slot.el.style.width = `${width}px`;
     slot.el.style.height = `${height}px`;
     slot.el.style.setProperty("--total-scale-factor", String(scale));
-    slot.el.style.setProperty("--scale-round-x", "1px");
-    slot.el.style.setProperty("--scale-round-y", "1px");
     slot.canvas.style.width = `${width}px`;
     slot.canvas.style.height = `${height}px`;
   }

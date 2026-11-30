@@ -1,6 +1,6 @@
 {
   "name": "paper-lens",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "description": "A focused local-PDF reader for Obsidian with AI translation and paper chat.",
   "main": "main.js",
   "scripts": {

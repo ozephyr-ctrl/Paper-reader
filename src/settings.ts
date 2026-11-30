@@ -180,7 +180,7 @@ export class PaperLensSettingTab extends PluginSettingTab {
       .setName("上下文长度")
       .setDesc("决定每次发送的正文规模。")
       .addDropdown((dropdown) => {
-        for (const [label, _chars] of Object.entries(CONTEXT_OPTIONS)) {
+        for (const label of Object.keys(CONTEXT_OPTIONS)) {
           dropdown.addOption(label, label);
         }
         dropdown

@@ -375,7 +375,7 @@ export class ReaderView extends ItemView {
     const progress = documentEl.createDiv({ cls: "pl-progress" });
     progress.setAttribute("aria-hidden", "true");
     this.progressBar = progress.createDiv({ cls: "pl-progress__bar" });
-    this.progressBar.style.setProperty("width", "");
+    this.progressBar.style.removeProperty("width");
 
     this.pagesEl = documentEl.createDiv({ cls: "pl-pages" });
 
@@ -443,7 +443,7 @@ export class ReaderView extends ItemView {
     this.chat?.setCurrentPage(1);
 
     this.pagesEl?.replaceChildren();
-    if (this.progressBar) this.progressBar.style.setProperty("width", "");
+    if (this.progressBar) this.progressBar.style.removeProperty("width");
     if (this.toolbarEl) this.toolbarEl.hidden = true;
     if (this.bodyEl) this.bodyEl.hidden = true;
     if (this.welcomeEl) this.welcomeEl.hidden = false;
@@ -666,7 +666,7 @@ export class ReaderView extends ItemView {
     this.zoomLabelEl.textContent = "100%";
     this.pageTotalEl.textContent = "/ —";
     this.pageInput.value = "1";
-    this.progressBar.style.setProperty("width", "");
+    this.progressBar.style.removeProperty("width");
     this.setTitleText(file.basename);
     this.plugin.sessions.patch(file.path, { kind });
 

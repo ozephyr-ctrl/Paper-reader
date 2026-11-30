@@ -896,7 +896,7 @@ export class ChatPanel {
   }
 
   private growTextarea(): void {
-    this.textarea.style.setProperty("height", "");
+    this.textarea.style.removeProperty("height");
     const next = Math.min(this.textarea.scrollHeight || 40, 168);
     this.textarea.style.setProperty("height", `${Math.max(40, next)}px`);
   }

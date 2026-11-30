@@ -436,6 +436,8 @@
 }
 
 .pl-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
   position: relative;
   width: min(100%, var(--pl-page-w));
   flex: 0 0 auto;

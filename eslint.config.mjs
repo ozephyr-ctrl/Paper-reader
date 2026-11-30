@@ -22,6 +22,29 @@ export default [
         tsconfigRootDir: import.meta.dirname,
       },
     },
+    rules: {
+      // The community scanner rejects static inline styles; keep them in
+      // styles.css and clear dynamic ones with removeProperty().
+      "obsidianmd/no-static-styles-assignment": "error",
+      // This plugin version of the rule misses two scanner-reported shapes:
+      // clearing with setProperty(prop, "") and static CSS custom properties.
+      // Both belong in styles.css or removeProperty(), so reject them here.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'CallExpression[callee.property.name="setProperty"][arguments.1.value=""]',
+          message:
+            'Clear inline styles with style.removeProperty("<prop>"), not setProperty(<prop>, "").',
+        },
+        {
+          selector:
+            'CallExpression[callee.property.name="setProperty"][arguments.0.value=/^--/][arguments.1.type="Literal"]',
+          message:
+            "Static CSS custom properties belong in styles.css; only set custom properties whose value is computed.",
+        },
+      ],
+    },
   },
   {
     // Streaming requires the browser fetch API; Obsidian's requestUrl cannot

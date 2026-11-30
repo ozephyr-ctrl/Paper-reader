@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -34,9 +36,13 @@ jobs:
           echo "tag=$TAG manifest=$VERSION"
           test "$TAG" = "$VERSION"
 
-      - name: Package plugin
-        run: |
-          zip -r "paper-lens-${GITHUB_REF_NAME}.zip" main.js manifest.json styles.css
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -46,6 +52,5 @@ jobs:
             main.js
             manifest.json
             styles.css
-            paper-lens-*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

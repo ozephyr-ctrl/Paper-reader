@@ -4,6 +4,51 @@
 
 本地解析文档，只把**选中的文字**与**你的提问**发送到你配置的 OpenAI 兼容接口。没有账号、没有遥测、没有向量数据库。
 
+## English
+
+PaperLens is a focused reader for local PDF papers and Markdown notes inside Obsidian. Select text to translate it in place, ask questions about the whole document, highlight passages, and keep a separate reading position and chat history per file.
+
+### Features
+
+- Continuous PDF scrolling with fit-width/zoom and page jump; Markdown notes rendered with paper-like typography; both remember your last position.
+- Selection translation with streaming output, copy, and follow-up, in Simplified/Traditional Chinese, English, or Japanese.
+- Document chat drawer with streaming answers, stop, regenerate, and copy; PDF scope can be narrowed to the current page.
+- Optional follow-up chain with a configurable turn limit; the document context is still sent (and cached by DeepSeek) even when follow-ups are off.
+- Adjustable chat drawer width (0–100% of the reader width), persisted across restarts.
+- Configurable system prompt and reasoning effort, mapped to provider-specific fields.
+- Token rate, cache hit rate, and cache/token breakdown under each answer.
+- DeepSeek automatic prefix caching; collapsible reasoning traces.
+- Highlights: local overlay for PDFs, `==highlight==` written back to Markdown source.
+- Local-only sessions; no account, no telemetry, no vector database.
+
+### Installation
+
+1. Run `npm install && npm run build` to produce `main.js`.
+2. Create `.obsidian/plugins/paper-lens/` in your vault.
+3. Copy `main.js`, `manifest.json`, and `styles.css` into it.
+4. In Obsidian, disable Safe Mode under Settings → Community plugins and enable **PaperLens**.
+
+### Configuration and network use
+
+PaperLens talks only to the OpenAI-compatible Chat Completions endpoint you configure (for example DeepSeek, OpenAI, OpenRouter, SiliconFlow, DashScope, or a local Ollama server). The API key is stored in Obsidian's SecretStorage when available, otherwise in the plugin's local `data.json`.
+
+### Privacy
+
+- PDF parsing, page rendering, the text layer, and Markdown rendering all happen locally.
+- Only the selected text, your questions, and the relevant document context are sent to the endpoint you configure.
+- No analytics, tracking, or remote configuration.
+- Chat history is stored locally in the plugin data; "New chat" clears it per document.
+
+### Payment
+
+PaperLens itself is free and MIT licensed, but it requires your own third-party API key. Most hosted providers charge for usage, so the plugin is classified as **optional payment**. A local Ollama server can be used without a paid key.
+
+### License
+
+MIT. See [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+---
+
 ## 功能
 
 - **专注阅读器**：PDF 连续滚动、适应宽度/缩放、页码跳转；Markdown 笔记以论文级排版呈现；两者都有阅读进度，记住上次位置。
