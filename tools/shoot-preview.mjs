@@ -1,16 +1,18 @@
 import puppeteer from "puppeteer-core";
 import path from "path";
+import { pathToFileURL } from "url";
 
-const outDir = path.resolve("design/screenshots");
-const base = "file:///home/ai/Agents/PaperReaderPlugin/design/preview.html";
+const root = path.resolve(import.meta.dirname, "..");
+const outDir = path.join(root, "design", "screenshots");
+const base = pathToFileURL(path.join(root, "design", "preview.html")).href;
 const browser = await puppeteer.launch({
-  executablePath: "/snap/bin/chromium",
+  executablePath: process.env.CHROME_PATH ?? "/snap/bin/chromium",
   headless: true,
   args: [
     "--no-sandbox",
     "--disable-gpu",
     "--disable-dev-shm-usage",
-    "--user-data-dir=/home/ai/Agents/PaperReaderPlugin/design/screenshots/.chrome-pp",
+    `--user-data-dir=${path.join(outDir, ".chrome-pp")}`,
   ],
 });
 
