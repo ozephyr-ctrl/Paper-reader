@@ -6,7 +6,7 @@ const MAX_MESSAGE_CHARS = 20000;
 const MAX_REASONING_CHARS = 20000;
 const MAX_SESSIONS = 60;
 
-type TimerHandle = ReturnType<typeof setTimeout>;
+type TimerHandle = number;
 
 /**
  * Per-PDF session store with debounced persistence.
@@ -108,19 +108,12 @@ export class SessionStore {
 
   private clearTimer(): void {
     if (this.timer === null) return;
-    if (typeof window !== "undefined" && typeof window.clearTimeout === "function") {
-      window.clearTimeout(this.timer);
-    } else {
-      clearTimeout(this.timer);
-    }
+    window.clearTimeout(this.timer);
     this.timer = null;
   }
 
   private setTimer(fn: () => void, ms: number): TimerHandle {
-    if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
-      return window.setTimeout(fn, ms) as unknown as TimerHandle;
-    }
-    return setTimeout(fn, ms);
+    return window.setTimeout(fn, ms);
   }
 
   private pruneSessions(): void {

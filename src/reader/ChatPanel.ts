@@ -124,17 +124,14 @@ export class ChatPanel {
     this.eyebrowEl = head.createSpan({ cls: "pl-eyebrow", text: "PaperLens" });
     this.headingEl = head.createEl("h2", { text: "论文对话" });
     const actions = head.createDiv({ cls: "pl-chat__actions" });
-    const copyChatBtn = createIconButton(doc, "copy", "复制对话");
+    const copyChatBtn = createIconButton(actions, "copy", "复制对话");
     copyChatBtn.addEventListener("click", () => {
       void this.copyConversation();
     });
-    actions.appendChild(copyChatBtn);
-    const newChatBtn = createIconButton(doc, "rotate-ccw", "新对话");
+    const newChatBtn = createIconButton(actions, "rotate-ccw", "新对话");
     newChatBtn.addEventListener("click", () => this.newChat());
-    actions.appendChild(newChatBtn);
-    const closeChatBtn = createIconButton(doc, "x", "关闭对话");
+    const closeChatBtn = createIconButton(actions, "x", "关闭对话");
     closeChatBtn.addEventListener("click", () => this.host.closeChat());
-    actions.appendChild(closeChatBtn);
 
     this.messagesEl = chatEl.createDiv({ cls: "pl-chat__messages" });
     this.messagesEl.setAttribute("aria-live", "polite");
@@ -156,16 +153,16 @@ export class ChatPanel {
     this.quoteSrcEl = quoteTextBox.createSpan({ cls: "pl-quote__src" });
     this.quoteBodyNode = doc.createTextNode("");
     quoteTextBox.appendChild(this.quoteBodyNode);
-    const quoteRemove = doc.createElement("button");
-    quoteRemove.className = "pl-quote__remove";
+    const quoteRemove = this.quoteEl.createEl("button", {
+      cls: "pl-quote__remove",
+    });
     quoteRemove.type = "button";
     quoteRemove.setAttribute("aria-label", "移除引用");
     quoteRemove.setAttribute("title", "移除引用");
     setIcon(quoteRemove, "x");
     quoteRemove.addEventListener("click", () => this.clearQuote());
-    this.quoteEl.appendChild(quoteRemove);
 
-    this.textarea = doc.createElement("textarea");
+    this.textarea = composer.createEl("textarea");
     this.textarea.rows = 1;
     this.textarea.setAttribute("aria-label", "向论文提问");
     this.textarea.placeholder = "就这篇论文提问…";
@@ -179,11 +176,9 @@ export class ChatPanel {
       event.preventDefault();
       void this.send(this.textarea.value);
     });
-    composer.appendChild(this.textarea);
 
     const composerActions = composer.createDiv({ cls: "pl-composer__actions" });
-    this.scopeBtn = doc.createElement("button");
-    this.scopeBtn.className = "pl-scope";
+    this.scopeBtn = composerActions.createEl("button", { cls: "pl-scope" });
     this.scopeBtn.type = "button";
     this.scopeBtn.setAttribute("aria-haspopup", "menu");
     this.scopeBtn.setAttribute("aria-expanded", "false");
@@ -194,10 +189,10 @@ export class ChatPanel {
     this.scopeBtn.addEventListener("click", (event) =>
       this.openScopeMenu(event),
     );
-    composerActions.appendChild(this.scopeBtn);
 
-    this.followUpBtn = doc.createElement("button");
-    this.followUpBtn.className = "pl-scope pl-followup";
+    this.followUpBtn = composerActions.createEl("button", {
+      cls: "pl-scope pl-followup",
+    });
     this.followUpBtn.type = "button";
     this.followUpBtn.setAttribute("aria-pressed", "false");
     this.followUpBtn.setAttribute("aria-label", "追问");
@@ -207,12 +202,10 @@ export class ChatPanel {
     this.followUpBtn.addEventListener("click", () =>
       this.setFollowUp(!this.followUp),
     );
-    composerActions.appendChild(this.followUpBtn);
 
     const right = composerActions.createDiv();
     this.hintEl = right.createSpan({ cls: "pl-composer__hint", text: "Enter 发送" });
-    this.sendBtn = doc.createElement("button");
-    this.sendBtn.className = "pl-send";
+    this.sendBtn = right.createEl("button", { cls: "pl-send" });
     this.sendBtn.type = "button";
     this.sendBtn.setAttribute("aria-label", "发送");
     setIcon(this.sendBtn, "arrow-up");
@@ -224,7 +217,6 @@ export class ChatPanel {
         void this.send(this.textarea.value);
       }
     });
-    right.appendChild(this.sendBtn);
 
     this.updateScopeLabel();
     this.updateSendState();
@@ -420,23 +412,17 @@ export class ChatPanel {
   private appendFoot(el: HTMLElement, turn: ChatTurn): void {
     const foot = el.createDiv({ cls: "pl-msg__foot" });
     const copyLabel = turn.role === "user" ? "复制提问" : "复制回答";
-    const copyBtn = createIconButton(el.ownerDocument, "copy", copyLabel);
+    const copyBtn = createIconButton(foot, "copy", copyLabel);
     copyBtn.addEventListener("click", () => {
       void this.copyMessage(turn.content, copyLabel);
     });
-    foot.appendChild(copyBtn);
 
     if (turn.role !== "assistant") return;
 
-    const regenerateBtn = createIconButton(
-      el.ownerDocument,
-      "rotate-ccw",
-      "重新生成",
-    );
+    const regenerateBtn = createIconButton(foot, "rotate-ccw", "重新生成");
     regenerateBtn.addEventListener("click", () => {
       void this.regenerate(turn);
     });
-    foot.appendChild(regenerateBtn);
   }
 
   private async renderMarkdown(
@@ -446,7 +432,10 @@ export class ChatPanel {
   ): Promise<void> {
     const sequence = (this.renderTokens.get(target) ?? 0) + 1;
     this.renderTokens.set(target, sequence);
-    const temp = target.ownerDocument.createElement("div");
+    // Same document as the target, but detached: render into a scratch node so
+    // the message body only ever shows the finished result.
+    const temp = target.createDiv();
+    temp.remove();
     try {
       await MarkdownRenderer.render(
         this.app,
@@ -1018,12 +1007,13 @@ export class ChatPanel {
 }
 
 function createIconButton(
-  doc: Document,
+  parent: HTMLElement,
   icon: string,
   label: string,
 ): HTMLButtonElement {
-  const button = doc.createElement("button");
-  button.className = "pl-icon-btn pl-icon-btn--sm";
+  const button = parent.createEl("button", {
+    cls: "pl-icon-btn pl-icon-btn--sm",
+  });
   button.type = "button";
   button.setAttribute("aria-label", label);
   button.setAttribute("title", label);
@@ -1034,7 +1024,7 @@ function createIconButton(
 function appendPlainText(el: HTMLElement, text: string): void {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   lines.forEach((line, index) => {
-    if (index > 0) el.appendChild(el.ownerDocument.createElement("br"));
+    if (index > 0) el.createEl("br");
     if (line.length > 0) {
       el.appendChild(el.ownerDocument.createTextNode(line));
     }
@@ -1051,33 +1041,24 @@ function appendReasoning(
   text: string,
   streaming: boolean,
 ): ReasoningView {
-  const doc = parent.ownerDocument;
-  const details = doc.createElement("details");
-  details.className = "pl-reasoning";
+  const details = parent.createEl("details", { cls: "pl-reasoning" });
 
-  const summary = doc.createElement("summary");
-  summary.className = "pl-reasoning__summary";
+  const summary = details.createEl("summary", {
+    cls: "pl-reasoning__summary",
+  });
 
-  const chevron = doc.createElement("span");
-  chevron.className = "pl-reasoning__chevron";
-  summary.appendChild(chevron);
+  summary.createSpan({ cls: "pl-reasoning__chevron" });
 
-  const label = doc.createElement("span");
-  label.className = "pl-reasoning__label";
-  label.textContent = "思考过程";
-  summary.appendChild(label);
+  summary.createSpan({ cls: "pl-reasoning__label", text: "思考过程" });
 
-  const state = doc.createElement("span");
-  state.className = "pl-reasoning__state";
-  state.textContent = streaming ? "正在思考…" : "已完成";
+  const state = summary.createSpan({
+    cls: "pl-reasoning__state",
+    text: streaming ? "正在思考…" : "已完成",
+  });
   if (!streaming) markReasoningDone(state);
-  summary.appendChild(state);
-  details.appendChild(summary);
 
-  const body = doc.createElement("div");
-  body.className = "pl-reasoning__body";
+  const body = details.createDiv({ cls: "pl-reasoning__body" });
   body.textContent = text;
-  details.appendChild(body);
 
   parent.insertBefore(details, before);
   return { el: details, body, state };

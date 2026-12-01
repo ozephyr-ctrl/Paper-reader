@@ -12,6 +12,63 @@ import {
   PdfViewer,
 } from "../../src/pdf/engine";
 
+/**
+ * Obsidian provides DOM helpers (createEl/createDiv/createSpan) at runtime.
+ * This harness is a plain browser page, so install the subset the engine uses.
+ * Each helper creates a child in the element's own document and appends it,
+ * matching Obsidian's semantics.
+ */
+function applyDomOptions(el, options) {
+  if (!options) return el;
+  if (options.cls) {
+    el.className = Array.isArray(options.cls)
+      ? options.cls.join(" ")
+      : options.cls;
+  }
+  if (options.text !== undefined) el.textContent = String(options.text);
+  if (options.attr) {
+    for (const [key, value] of Object.entries(options.attr)) {
+      el.setAttribute(key, String(value));
+    }
+  }
+  for (const key of ["title", "type", "value", "placeholder", "href"]) {
+    if (options[key] !== undefined) el.setAttribute(key, String(options[key]));
+  }
+  return el;
+}
+
+function installDomHelpers() {
+  const proto = Element.prototype;
+  if (typeof proto.createEl === "function") return;
+  proto.createEl = function createEl(tag, options) {
+    const child = applyDomOptions(
+      this.ownerDocument.createElement(tag),
+      options,
+    );
+    this.appendChild(child);
+    return child;
+  };
+  proto.createDiv = function createDiv(options) {
+    return this.createEl("div", options);
+  };
+  proto.createSpan = function createSpan(options) {
+    return this.createEl("span", options);
+  };
+  proto.createSvg = function createSvg(tag, options) {
+    const child = applyDomOptions(
+      this.ownerDocument.createElementNS(
+        "http://www.w3.org/2000/svg",
+        tag,
+      ),
+      options,
+    );
+    this.appendChild(child);
+    return child;
+  };
+}
+
+installDomHelpers();
+
 // Test-only worker wiring: the production plugin relies on Obsidian's
 // `loadPdfJs()` worker. The harness points PDF.js at the served worker file,
 // so neither pdfjs nor its worker is embedded in the engine bundle.

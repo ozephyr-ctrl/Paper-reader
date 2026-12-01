@@ -125,10 +125,13 @@
   box-shadow: none;
 }
 
-/* Obsidian and our own flex layouts can out-specify the UA [hidden] rule */
-.pl-reader [hidden],
-.pl-popover [hidden] {
-  display: none !important;
+/* Obsidian and our own flex layouts can out-specify the UA [hidden] rule.
+   The doubled attribute lifts us above every display rule below without
+   priority declarations; the markdown host (`display: block`) guards itself
+   with :not([hidden]) so hidden still wins there. */
+.pl-reader [hidden][hidden],
+.pl-popover [hidden][hidden] {
+  display: none;
 }
 
 /* Shared focus treatment */
@@ -427,7 +430,8 @@
 .pl-pages {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* `safe` keeps a page taller than the viewport from clipping its top when
+     centred; Chromium has supported it since 115 (Obsidian ships newer). */
   align-items: safe center;
   flex: 1 0 auto;
   gap: var(--pl-page-gap);
@@ -707,7 +711,7 @@
 }
 
 .pl-msg__body.markdown-rendered code {
-  font-family: var(--font-monospace, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-monospace, monospace);
   font-size: 0.88em;
   padding: 0.1em 0.36em;
   border-radius: var(--pl-r-xs);
@@ -732,8 +736,8 @@
 
 .pl-msg__body.markdown-rendered a {
   color: var(--pl-accent-ink);
+  /* Underline colour follows currentColor, so it tracks the accent ink. */
   text-decoration: underline;
-  text-decoration-color: var(--pl-accent-line);
   text-underline-offset: 2px;
 }
 
@@ -770,7 +774,7 @@
 
 /* streaming caret */
 .pl-msg--streaming .pl-msg__body > *:last-child::after,
-.pl-msg--streaming .pl-msg__body:not(:has(> *))::after {
+.pl-msg--streaming .pl-msg__body:empty::after {
   content: "";
   display: inline-block;
   width: 6px;
@@ -1620,7 +1624,7 @@
   border-bottom-width: 2px;
   border-radius: var(--pl-r-xs);
   background: var(--background-primary);
-  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-family: var(--font-monospace, monospace);
   font-size: 10px;
   line-height: 1.4;
   color: var(--text-muted);
@@ -2103,16 +2107,16 @@
 
 .pl-reader .pl-markdown a {
   color: var(--pl-accent-ink);
+  /* `text-decoration` shorthand only; the longhands are reported as
+     partially supported by the scanner at our minimum app version. The
+     underline inherits currentColor, so hover paints it in the accent. */
   text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-decoration-color: var(--pl-accent-line);
   text-underline-offset: 0.18em;
-  transition: color 0.14s var(--pl-ease), text-decoration-color 0.14s var(--pl-ease);
+  transition: color 0.14s var(--pl-ease);
 }
 
 .pl-reader .pl-markdown a:hover {
   color: var(--pl-accent);
-  text-decoration-color: var(--pl-accent);
 }
 
 .pl-reader .pl-markdown .external-link {
@@ -2134,7 +2138,7 @@
   border-radius: var(--pl-r-xs);
   background: var(--pl-surface-sunk);
   color: var(--text-normal);
-  font-family: var(--font-monospace, ui-monospace, SFMono-Regular, monospace);
+  font-family: var(--font-monospace, monospace);
   font-size: 0.86em;
 }
 
@@ -2275,7 +2279,7 @@
   border-bottom-width: 2px;
   border-radius: var(--pl-r-xs);
   background: var(--background-primary);
-  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-family: var(--font-monospace, monospace);
   font-size: 0.76em;
   line-height: 1.35;
   color: var(--text-muted);
@@ -2356,8 +2360,8 @@
 
 .pl-reader .pl-markdown .task-list-item.is-checked {
   color: var(--text-muted);
+  /* The strike rides on currentColor (muted) rather than a longhand. */
   text-decoration: line-through;
-  text-decoration-color: var(--pl-hairline-strong);
 }
 
 /* footnotes --------------------------------------------------------------- */
@@ -2830,16 +2834,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pl-reader *,
-  .pl-reader *::before,
-  .pl-reader *::after,
-  .pl-popover,
-  .pl-popover * {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    animation-delay: 0ms !important;
-    scroll-behavior: auto !important;
+  /* The three [class] repetitions raise specificity above every animation
+     and transition rule in this file (the densest is four class-level
+     selectors), so the intent holds without priority declarations. */
+  :is(.pl-reader, .pl-popover)[class][class][class],
+  :is(.pl-reader, .pl-popover)[class][class][class] *,
+  :is(.pl-reader, .pl-popover)[class][class][class] *::before,
+  :is(.pl-reader, .pl-popover)[class][class][class] *::after {
+    animation-duration: 0.001ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.001ms;
+    animation-delay: 0ms;
+    scroll-behavior: auto;
   }
 }
 
@@ -2891,8 +2897,13 @@
   transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
 }
 
+/* PDF.js upstream flattens these wrappers with `display: contents`; an inline
+   box is box-equivalent here because every text-layer span/br is absolutely
+   positioned, and it keeps the scanner's stale `css-display-contents` data
+   quiet. Verified against a real text layer: span geometry, Range rects and
+   the layer box are identical in both modes. */
 .pl-reader .pl-page .textLayer .markedContent {
-  display: contents;
+  display: inline;
 }
 
 .pl-reader .pl-page .textLayer span[role="img"] {
@@ -2959,7 +2970,7 @@
    padding; the sizer must not create a second scroll or max-width.
    -------------------------------------------------------------------------- */
 
-.pl-reader .pl-markdown.markdown-preview-view {
+.pl-reader .pl-markdown.markdown-preview-view:not([hidden]) {
   display: block;
   height: auto;
   max-height: none;
@@ -2998,7 +3009,7 @@
   border-radius: var(--pl-r-m);
   background: var(--pl-surface-sunk);
   color: var(--text-normal);
-  font-family: var(--font-monospace, ui-monospace, monospace);
+  font-family: var(--font-monospace, monospace);
   font-size: 12.5px;
   line-height: 1.72;
 }
@@ -3078,10 +3089,13 @@
   outline-offset: -2px;
 }
 
-.pl-reader.is-resizing,
-.pl-reader.is-resizing * {
-  cursor: col-resize !important;
-  user-select: none !important;
+.pl-reader.is-resizing[class][class][class],
+.pl-reader.is-resizing[class][class][class] * {
+  /* Three [class] repetitions out-rank the text-layer and markdown cursor
+     rules (peak four classes plus a type selector) so the grip stays
+     col-resize and text stays unselectable for the whole drag. */
+  cursor: col-resize;
+  user-select: none;
 }
 
 .pl-reader.is-resizing .pl-chat {

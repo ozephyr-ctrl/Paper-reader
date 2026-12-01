@@ -54,19 +54,16 @@ export class SelectionPopover {
   constructor(deps: SelectionPopoverDeps) {
     this.deps = deps;
 
-    const doc = deps.popoverEl.ownerDocument;
     deps.popoverEl.empty();
     deps.popoverEl.hidden = true;
     deps.popoverEl.setAttribute("role", "dialog");
     deps.popoverEl.setAttribute("aria-label", "选中文字操作");
 
-    const bar = doc.createElement("div");
-    bar.className = "pl-popover__bar";
+    const bar = deps.popoverEl.createDiv({ cls: "pl-popover__bar" });
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "选中文字操作");
-    deps.popoverEl.appendChild(bar);
 
-    const translateBtn = doc.createElement("button");
+    const translateBtn = bar.createEl("button");
     translateBtn.className = "is-primary";
     translateBtn.setAttribute("aria-label", "翻译");
     setIcon(translateBtn, "languages");
@@ -74,23 +71,20 @@ export class SelectionPopover {
     translateBtn.addEventListener("click", () => {
       void this.translate();
     });
-    bar.appendChild(translateBtn);
 
-    const highlightBtn = doc.createElement("button");
+    const highlightBtn = bar.createEl("button");
     highlightBtn.setAttribute("aria-label", "高亮");
     setIcon(highlightBtn, "highlighter");
     highlightBtn.createSpan({ text: "高亮" });
     highlightBtn.addEventListener("click", () => this.highlight());
-    bar.appendChild(highlightBtn);
 
-    const askBarBtn = doc.createElement("button");
+    const askBarBtn = bar.createEl("button");
     askBarBtn.setAttribute("aria-label", "问 AI");
     setIcon(askBarBtn, "sparkles");
     askBarBtn.createSpan({ text: "问 AI" });
     askBarBtn.addEventListener("click", () => this.askAI());
-    bar.appendChild(askBarBtn);
 
-    const copyBarBtn = doc.createElement("button");
+    const copyBarBtn = bar.createEl("button");
     copyBarBtn.setAttribute("aria-label", "复制");
     setIcon(copyBarBtn, "copy");
     this.copyBarLabel = copyBarBtn.createSpan({ text: "复制" });
@@ -98,7 +92,6 @@ export class SelectionPopover {
       const text = this.selection?.text ?? "";
       void this.copyText(text, copyBarBtn);
     });
-    bar.appendChild(copyBarBtn);
 
     // Keep the PDF text selection alive while a toolbar button is pressed.
     deps.popoverEl.addEventListener("mousedown", (event) => {
@@ -106,69 +99,54 @@ export class SelectionPopover {
       if (target?.closest("button")) event.preventDefault();
     });
 
-    const panel = doc.createElement("div");
-    panel.className = "pl-popover__panel";
+    const panel = deps.popoverEl.createDiv({ cls: "pl-popover__panel" });
     panel.hidden = true;
-    deps.popoverEl.appendChild(panel);
     this.panelEl = panel;
 
-    const head = doc.createElement("div");
-    head.className = "pl-popover__head";
-    panel.appendChild(head);
+    const head = panel.createDiv({ cls: "pl-popover__head" });
 
-    const label = doc.createElement("span");
-    label.className = "pl-popover__label";
+    const label = head.createSpan({ cls: "pl-popover__label" });
     label.textContent = "翻译";
-    head.appendChild(label);
 
-    const chip = doc.createElement("button");
+    const chip = head.createEl("button");
     chip.className = "pl-langchip";
     chip.type = "button";
     chip.setAttribute("aria-label", "翻译目标语言");
     chip.setAttribute("aria-haspopup", "menu");
     chip.setAttribute("aria-expanded", "false");
     this.langChip = chip;
-    const chipLabel = doc.createElement("span");
+    const chipLabel = chip.createSpan();
     this.langChipLabel = chipLabel;
-    chip.appendChild(chipLabel);
     setIcon(chip.createSpan(), "chevron-down");
     chip.addEventListener("click", (event) => this.openLanguageMenu(event));
-    head.appendChild(chip);
 
-    const closeBtn = doc.createElement("button");
+    const closeBtn = head.createEl("button");
     closeBtn.className = "pl-icon-btn pl-icon-btn--sm";
     closeBtn.setAttribute("aria-label", "关闭翻译");
     closeBtn.setAttribute("title", "关闭翻译");
     setIcon(closeBtn, "x");
     closeBtn.addEventListener("click", () => this.closePanel());
-    head.appendChild(closeBtn);
 
-    const body = doc.createElement("div");
-    body.className = "pl-popover__body";
+    const body = panel.createDiv({ cls: "pl-popover__body" });
     body.setAttribute("aria-live", "polite");
-    panel.appendChild(body);
     this.bodyEl = body;
 
-    const actions = doc.createElement("div");
-    actions.className = "pl-popover__actions";
-    panel.appendChild(actions);
+    const actions = panel.createDiv({ cls: "pl-popover__actions" });
 
-    const copy = doc.createElement("button");
+    const copy = actions.createEl("button");
     copy.className = "pl-btn-text";
     copy.type = "button";
     copy.setAttribute("aria-label", "复制译文");
     setIcon(copy, "copy");
-    const copyLabel = doc.createElement("span");
+    const copyLabel = copy.createSpan();
     copyLabel.textContent = "复制译文";
-    copy.appendChild(copyLabel);
     copy.addEventListener("click", () => {
       if (this.translation) void this.copyText(this.translation, copy);
     });
-    actions.appendChild(copy);
     this.copyBtn = copy;
     this.copyLabel = copyLabel;
 
-    const retry = doc.createElement("button");
+    const retry = actions.createEl("button");
     retry.className = "pl-btn-text";
     retry.type = "button";
     retry.setAttribute("aria-label", "重试");
@@ -178,10 +156,9 @@ export class SelectionPopover {
     retry.addEventListener("click", () => {
       void this.translate();
     });
-    actions.appendChild(retry);
     this.retryBtn = retry;
 
-    const settings = doc.createElement("button");
+    const settings = actions.createEl("button");
     settings.className = "pl-btn-text";
     settings.type = "button";
     settings.setAttribute("aria-label", "打开设置");
@@ -191,17 +168,15 @@ export class SelectionPopover {
     settings.addEventListener("click", () => {
       this.deps.openSettings();
     });
-    actions.appendChild(settings);
     this.settingsBtn = settings;
 
-    const ask = doc.createElement("button");
+    const ask = actions.createEl("button");
     ask.className = "pl-btn-text is-accent";
     ask.type = "button";
     ask.setAttribute("aria-label", "追问");
     setIcon(ask, "corner-up-left");
     ask.createSpan({ text: "追问" });
     ask.addEventListener("click", () => this.askAI());
-    actions.appendChild(ask);
     this.askBtn = ask;
 
     this.setLanguageLabel(this.deps.plugin.settings.targetLanguage);
@@ -396,7 +371,7 @@ export class SelectionPopover {
   private renderLoading(): void {
     this.bodyEl.empty();
     this.bodyEl.classList.remove("is-error");
-    this.bodyEl.appendChild(createDots(this.bodyEl.ownerDocument, "正在翻译"));
+    this.bodyEl.appendChild(createDots(this.bodyEl, "正在翻译"));
   }
 
   private finishTranslation(): void {
@@ -651,12 +626,11 @@ function closestPage(node: Node): Element | null {
   return element?.closest(".pl-page") ?? null;
 }
 
-function createDots(doc: Document, label: string): HTMLElement {
-  const dots = doc.createElement("span");
-  dots.className = "pl-dots";
+function createDots(parent: HTMLElement, label: string): HTMLElement {
+  const dots = parent.createSpan({ cls: "pl-dots" });
   dots.setAttribute("aria-label", label);
   for (let i = 0; i < 3; i += 1) {
-    dots.appendChild(doc.createElement("i"));
+    dots.createEl("i");
   }
   return dots;
 }
@@ -665,7 +639,7 @@ function createDots(doc: Document, label: string): HTMLElement {
 function appendPlainText(el: HTMLElement, text: string): void {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   lines.forEach((line, index) => {
-    if (index > 0) el.appendChild(el.ownerDocument.createElement("br"));
+    if (index > 0) el.createEl("br");
     if (line.length > 0) el.appendChild(el.ownerDocument.createTextNode(line));
   });
 }

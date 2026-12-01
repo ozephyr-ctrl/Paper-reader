@@ -23,6 +23,10 @@ export default [
       },
     },
     rules: {
+      // The community scanner prefers Obsidian's DOM helpers over
+      // document.createElement(); create from the real parent element so
+      // popout windows keep the right document.
+      "obsidianmd/prefer-create-el": "error",
       // The community scanner rejects static inline styles; keep them in
       // styles.css and clear dynamic ones with removeProperty().
       "obsidianmd/no-static-styles-assignment": "error",
@@ -48,12 +52,10 @@ export default [
   },
   {
     // Streaming requires the browser fetch API; Obsidian's requestUrl cannot
-    // stream. Node-based store tests have no window, so the bare timer fallback
-    // is intentional.
-    files: ["src/ai/client.ts", "src/store.ts"],
+    // stream.
+    files: ["src/ai/client.ts"],
     rules: {
       "no-restricted-globals": "off",
-      "obsidianmd/prefer-window-timers": "off",
     },
   },
   {

@@ -196,20 +196,16 @@ export class ReaderView extends ItemView {
   private buildShell(): void {
     const doc = this.contentEl.doc;
 
-    const root = doc.createElement("div");
-    root.className = "pl-reader";
+    const root = this.contentEl.createDiv({ cls: "pl-reader" });
     root.dataset.chatOpen = "true";
-    this.contentEl.appendChild(root);
     this.rootEl = root;
 
     this.buildToolbar(root);
     this.buildBody(root);
     this.buildWelcome(root);
 
-    const popoverEl = doc.createElement("div");
-    popoverEl.className = "pl-popover";
+    const popoverEl = root.createDiv({ cls: "pl-popover" });
     popoverEl.hidden = true;
-    root.appendChild(popoverEl);
     this.popoverEl = popoverEl;
 
     this.chat = new ChatPanel(
@@ -304,14 +300,12 @@ export class ReaderView extends ItemView {
   }
 
   private buildToolbar(root: HTMLElement): void {
-    const doc = root.ownerDocument;
     const toolbar = root.createEl("header", { cls: "pl-toolbar" });
     this.toolbarEl = toolbar;
 
     const left = toolbar.createDiv({ cls: "pl-toolbar__left" });
-    const back = iconButton(doc, "arrow-left", "返回书库");
+    const back = iconButton(left, "arrow-left", "返回书库");
     back.addEventListener("click", () => this.showWelcome());
-    left.appendChild(back);
 
     const titleblock = left.createDiv({ cls: "pl-titleblock" });
     titleblock.createSpan({ cls: "pl-eyebrow", text: "PaperLens" });
@@ -324,54 +318,47 @@ export class ReaderView extends ItemView {
     this.docChipEl = center.createSpan({ cls: "pl-doc-chip" });
     this.docChipEl.hidden = true;
     const indicator = center.createDiv({ cls: "pl-page-indicator" });
-    const prev = iconButton(doc, "chevron-left", "上一页");
+    const prev = iconButton(indicator, "chevron-left", "上一页");
     prev.addEventListener("click", () => this.goToPage(this.currentPage - 1));
-    indicator.appendChild(prev);
 
-    this.pageInput = doc.createElement("input");
-    this.pageInput.className = "pl-page-input";
+    this.pageInput = indicator.createEl("input", { cls: "pl-page-input" });
     this.pageInput.type = "text";
     this.pageInput.inputMode = "numeric";
     this.pageInput.value = "1";
     this.pageInput.placeholder = "—";
     this.pageInput.setAttribute("aria-label", "跳转到页码");
     this.pageInput.addEventListener("focus", () => this.pageInput.select());
-    indicator.appendChild(this.pageInput);
 
     this.pageTotalEl = indicator.createSpan({
       cls: "pl-page-total",
       text: "/ —",
     });
 
-    const next = iconButton(doc, "chevron-right", "下一页");
+    const next = iconButton(indicator, "chevron-right", "下一页");
     next.addEventListener("click", () => this.goToPage(this.currentPage + 1));
-    indicator.appendChild(next);
 
     const right = toolbar.createDiv({ cls: "pl-toolbar__right" });
     const zoomGroup = right.createDiv({ cls: "pl-zoom" });
-    const zoomOut = iconButton(doc, "minus", "缩小");
+    const zoomOut = iconButton(zoomGroup, "minus", "缩小");
     zoomOut.addEventListener("click", () => this.zoomBy(1 / ZOOM_STEP));
-    zoomGroup.appendChild(zoomOut);
 
     this.zoomLabelEl = zoomGroup.createSpan({
       cls: "pl-zoom-label",
       text: "100%",
     });
 
-    const zoomIn = iconButton(doc, "plus", "放大");
+    const zoomIn = iconButton(zoomGroup, "plus", "放大");
     zoomIn.addEventListener("click", () => this.zoomBy(ZOOM_STEP));
-    zoomGroup.appendChild(zoomIn);
 
     right.createSpan({ cls: "pl-toolbar__divider" });
 
-    const fit = iconButton(doc, "maximize", "适合宽度");
+    const fit = iconButton(right, "maximize", "适合宽度");
     fit.classList.add("pl-fit-btn");
     fit.addEventListener("click", () => {
       void this.setZoom(1);
     });
-    right.appendChild(fit);
 
-    this.chatToggleBtn = iconButton(doc, "panel-right", "论文对话");
+    this.chatToggleBtn = iconButton(right, "panel-right", "论文对话");
     this.chatToggleBtn.setAttribute("aria-controls", this.chatDomId);
     this.chatToggleBtn.addEventListener("click", () =>
       this.setChatOpen(!this.chatOpen),
@@ -469,7 +456,6 @@ export class ReaderView extends ItemView {
   }
 
   private renderWelcome(): void {
-    const doc = this.welcomeEl.ownerDocument;
     this.welcomeEl.empty();
 
     const inner = this.welcomeEl.createDiv({ cls: "pl-welcome__inner" });
@@ -489,13 +475,13 @@ export class ReaderView extends ItemView {
 
     const actions = inner.createDiv({ cls: "pl-welcome__picker" });
     const actionRow = actions.createDiv({ cls: "pl-welcome__actions" });
-    const openBtn = doc.createElement("button");
-    openBtn.className = "pl-btn pl-btn--primary";
+    const openBtn = actionRow.createEl("button", {
+      cls: "pl-btn pl-btn--primary",
+    });
     openBtn.type = "button";
     setIcon(openBtn.createSpan(), "file-text");
     openBtn.createSpan({ text: "打开文件" });
     openBtn.addEventListener("click", () => this.plugin.openDocumentPicker());
-    actionRow.appendChild(openBtn);
 
     actions.createEl("p", {
       cls: "pl-welcome__drop",
@@ -521,8 +507,7 @@ export class ReaderView extends ItemView {
     } else {
       for (const item of items) {
         const markdown = documentKindFor(item.file) === "markdown";
-        const row = doc.createElement("button");
-        row.className = "pl-recent__row";
+        const row = recent.createEl("button", { cls: "pl-recent__row" });
         row.type = "button";
         row.title = item.file.path;
         const icon = row.createSpan({ cls: "pl-recent__icon" });
@@ -549,7 +534,6 @@ export class ReaderView extends ItemView {
           this.desiredFilePath = item.file.path;
           void this.openFile(item.file);
         });
-        recent.appendChild(row);
       }
     }
 
@@ -771,7 +755,7 @@ export class ReaderView extends ItemView {
     });
     const dots = loading.createSpan({ cls: "pl-dots" });
     dots.setAttribute("aria-label", "正在载入");
-    for (let i = 0; i < 3; i += 1) dots.appendChild(loading.ownerDocument.createElement("i"));
+    for (let i = 0; i < 3; i += 1) dots.createEl("i");
     loading.createEl("p", { text: "正在排版这篇笔记…" });
 
     let raw: string;
@@ -1291,9 +1275,7 @@ export class ReaderView extends ItemView {
       const pageNumber = Number(pageEl.dataset.page) || index + 1;
       let layer = pageEl.querySelector<HTMLElement>(".pl-highlight-layer");
       if (!layer) {
-        layer = pageEl.ownerDocument.createElement("div");
-        layer.className = "pl-highlight-layer";
-        pageEl.appendChild(layer);
+        layer = pageEl.createDiv({ cls: "pl-highlight-layer" });
       }
       layer.replaceChildren();
 
@@ -1303,8 +1285,7 @@ export class ReaderView extends ItemView {
         const entry = highlight.pages.find((p) => p.page === pageNumber);
         if (!entry) continue;
         for (const rect of entry.rects) {
-          const el = pageEl.ownerDocument.createElement("div");
-          el.className = "pl-highlight";
+          const el = layer.createDiv({ cls: "pl-highlight" });
           el.style.left = `${rect.x * 100}%`;
           el.style.top = `${rect.y * 100}%`;
           el.style.width = `${rect.w * 100}%`;
@@ -1314,7 +1295,6 @@ export class ReaderView extends ItemView {
             event.stopPropagation();
             this.removePdfHighlight(highlight.id);
           });
-          layer.appendChild(el);
         }
       }
     });
@@ -1785,12 +1765,12 @@ function firstMarkdownHeading(body: string): string {
   return match ? match[1].trim() : "";
 }
 
-function iconButton(doc: Document,
+function iconButton(
+  parent: HTMLElement,
   icon: string,
   label: string,
 ): HTMLButtonElement {
-  const button = doc.createElement("button");
-  button.className = "pl-icon-btn";
+  const button = parent.createEl("button", { cls: "pl-icon-btn" });
   button.type = "button";
   button.setAttribute("aria-label", label);
   button.setAttribute("title", label);

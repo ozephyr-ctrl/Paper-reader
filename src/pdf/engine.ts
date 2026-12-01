@@ -382,10 +382,7 @@ export class PdfViewer {
       if (existing) {
         this.pagesEl = existing;
       } else {
-        const pages = container.ownerDocument.createElement("div");
-        pages.className = "pl-pages";
-        container.append(pages);
-        this.pagesEl = pages;
+        this.pagesEl = container.createDiv({ cls: "pl-pages" });
       }
     }
   }
@@ -559,22 +556,15 @@ export class PdfViewer {
     this.slots.length = 0;
     this.slotByEl.clear();
 
-    const fragment = this.ownerDocument.createDocumentFragment();
     for (let num = 1; num <= this.doc.numPages; num++) {
-      const el = this.ownerDocument.createElement("div");
-      el.className = "pl-page";
+      const el = this.pagesEl.createDiv({ cls: "pl-page" });
       el.dataset.page = String(num);
 
-      const canvas = this.ownerDocument.createElement("canvas");
-      el.append(canvas);
+      const canvas = el.createEl("canvas");
 
-      const textLayerEl = this.ownerDocument.createElement("div");
-      textLayerEl.className = "textLayer";
-      el.append(textLayerEl);
+      const textLayerEl = el.createDiv({ cls: "textLayer" });
 
-      const skeleton = this.ownerDocument.createElement("div");
-      skeleton.className = "pl-page__skeleton";
-      el.append(skeleton);
+      const skeleton = el.createDiv({ cls: "pl-page__skeleton" });
 
       const slot: PageSlot = {
         num,
@@ -595,9 +585,7 @@ export class PdfViewer {
       this.applyShellSize(slot);
       this.slots.push(slot);
       this.slotByEl.set(el, slot);
-      fragment.append(el);
     }
-    this.pagesEl.append(fragment);
   }
 
   private setupObservers(): void {
