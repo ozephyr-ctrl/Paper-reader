@@ -2094,11 +2094,21 @@
   font-style: italic;
 }
 
+/* Markdown `==highlight==`: a real highlighter, not a whisper.
+   Prefer the theme's own highlight token (the PDF overlay uses it too, so both
+   surfaces read as one family); fall back to a saturated yellow wash that
+   survives light and dark grounds. `--text-normal` keeps the text legible on
+   whatever colour the theme chose. */
 .pl-reader .pl-markdown mark {
   padding: 0.05em 0.2em;
   border-radius: 2px;
-  background: var(--pl-accent-wash);
+  background-color: var(
+    --text-highlight-bg,
+    color-mix(in srgb, var(--color-yellow, #ffd166) 42%, transparent)
+  );
   color: var(--text-normal);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .pl-reader .pl-markdown del {
