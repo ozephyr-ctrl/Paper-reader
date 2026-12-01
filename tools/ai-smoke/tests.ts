@@ -1170,5 +1170,112 @@ await test("markdown highlight: frontmatter and other bytes are preserved", () =
   assert.equal(removed.data, data);
 });
 
+await test("markdown highlight: inline code in the selection keeps its backticks", () => {
+  const data = "采用`area_fit_t6`，默认";
+  const result = toggleMarkdownHighlight(data, "area_fit_t6");
+  assert.equal(result.status, "added");
+  assert.equal(result.data, "采用==`area_fit_t6`==，默认");
+});
+
+await test("markdown highlight: selection spanning inline code wraps the whole paragraph", () => {
+  const data = "采用`area_fit_t6`，默认";
+  const result = toggleMarkdownHighlight(data, "采用area_fit_t6，默认");
+  assert.equal(result.status, "added");
+  assert.equal(result.data, "==采用`area_fit_t6`，默认==");
+});
+
+await test("markdown highlight: bold in the selection keeps its markers", () => {
+  const data = "默认**信念合同**：";
+  const result = toggleMarkdownHighlight(data, "信念合同");
+  assert.equal(result.status, "added");
+  assert.equal(result.data, "默认==**信念合同**==：");
+});
+
+await test("markdown highlight: paragraph selection spanning bold wraps the whole paragraph", () => {
+  const data = "默认**信念合同**：";
+  const result = toggleMarkdownHighlight(data, "默认信念合同：");
+  assert.equal(result.status, "added");
+  assert.equal(result.data, "==默认**信念合同**：==");
+});
+
+await test("markdown highlight: underscores in identifiers are not treated as italics", () => {
+  const data = "trust_t6 控制与 ref_curve=T1d 保持";
+  const result = toggleMarkdownHighlight(data, "trust_t6 控制与 ref_curve=T1d 保持");
+  assert.equal(result.status, "added");
+  assert.equal(result.data, `==${data}==`);
+});
+
+await test("markdown highlight: HTML entities match their rendered character", () => {
+  const data = "a &times; b";
+
+  const token = toggleMarkdownHighlight(data, "×");
+  assert.equal(token.status, "added");
+  assert.equal(token.data, "a ==&times;== b");
+
+  const whole = toggleMarkdownHighlight(data, "a × b");
+  assert.equal(whole.status, "added");
+  assert.equal(whole.data, "==a &times; b==");
+});
+
+await test("markdown highlight: astral entity does not shift later offsets", () => {
+  const data = "a &#x1F600; b";
+
+  const after = toggleMarkdownHighlight(data, "b");
+  assert.equal(after.status, "added");
+  assert.equal(after.data, "a &#x1F600; ==b==");
+
+  const whole = toggleMarkdownHighlight(data, "a 😀 b");
+  assert.equal(whole.status, "added");
+  assert.equal(whole.data, "==a &#x1F600; b==");
+});
+
+await test("markdown highlight: soft line break matches a single space", () => {
+  const data = "soft break\nstill here";
+  const result = toggleMarkdownHighlight(data, "soft break still here");
+  assert.equal(result.status, "added");
+  assert.equal(result.data, "==soft break\nstill here==");
+});
+
+await test("markdown highlight: re-highlighting the same selection restores the source", () => {
+  const data = "采用`area_fit_t6`，默认 **信念合同**：a &times; b";
+  const selection = "采用area_fit_t6，默认 信念合同：a × b";
+
+  const added = toggleMarkdownHighlight(data, selection);
+  assert.equal(added.status, "added");
+  assert.equal(added.data, `==${data}==`);
+
+  const removed = toggleMarkdownHighlight(added.data, selection);
+  assert.equal(removed.status, "removed");
+  assert.equal(removed.data, data);
+});
+
+await test("markdown highlight: duplicate paragraph is ambiguous and untouched", () => {
+  const data = "重复段落\n\n重复段落";
+  const result = toggleMarkdownHighlight(data, "重复段落");
+  assert.equal(result.status, "ambiguous");
+  assert.equal(result.data, data);
+});
+
+await test("markdown highlight: absent selection is not-found and untouched", () => {
+  const data = "只有这些文字。";
+  const result = toggleMarkdownHighlight(data, "不存在的段落");
+  assert.equal(result.status, "not-found");
+  assert.equal(result.data, data);
+});
+
+await test("markdown highlight: long paragraph keeps surrounding bytes intact", () => {
+  const paragraph =
+    "我们在正文里使用 `area_fit_t6` 与 **信念合同**，其中 a &times; b 表示乘积。";
+  const data = ["# 方法", "", "前一段。", "", paragraph, "", "后一段。"].join("\n");
+  const selection =
+    "我们在正文里使用 area_fit_t6 与 信念合同，其中 a × b 表示乘积。";
+
+  const result = toggleMarkdownHighlight(data, selection);
+  assert.equal(result.status, "added");
+  assert.equal(result.data, data.replace(paragraph, `==${paragraph}==`));
+  assert.ok(result.data.startsWith("# 方法\n\n前一段。\n\n"));
+  assert.ok(result.data.endsWith("\n\n后一段。"));
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exitCode = 1;
