@@ -10,7 +10,7 @@ import type { ViewStateResult } from "obsidian";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type PaperLensPlugin from "../main";
 import { PdfViewer, loadPdfDocument } from "../pdf/engine";
-import type { PdfMeta } from "../pdf/engine";
+import type { PdfMeta, PdfOutlineEntry } from "../pdf/engine";
 import { documentKindFor } from "../types";
 import type {
   DocumentKind,
@@ -24,6 +24,11 @@ import {
   toggleMarkdownHighlight,
   type MarkdownHighlightStatus,
 } from "./markdown-highlight";
+import {
+  normalizeHeadingLabel,
+  parseMarkdownHeadings,
+  type OutlineHeading,
+} from "./outline";
 
 export const VIEW_TYPE_PAPER_LENS = "paper-lens-reader";
 
@@ -48,6 +53,11 @@ const CHAT_NARROW_BREAKPOINT = 900;
 const MARKDOWN_RESTORE_DELAYS = [140, 420] as const;
 const MARKDOWN_RESTORE_BUDGET = 900;
 
+/** A heading counts as "current" once it crosses this line from the top. */
+const MARKDOWN_OUTLINE_OFFSET = 80;
+/** Gap left above a heading after an outline jump. */
+const MARKDOWN_OUTLINE_ANCHOR = 12;
+
 export class ReaderView extends ItemView {
   private readonly plugin: PaperLensPlugin;
 
@@ -70,10 +80,18 @@ export class ReaderView extends ItemView {
   private chatEl!: HTMLElement;
   private chatResizerEl!: HTMLElement;
   private chatToggleBtn!: HTMLButtonElement;
+  private outlineEl!: HTMLElement;
+  private outlineNavEl!: HTMLElement;
+  private outlineListEl!: HTMLElement;
+  private outlineEmptyEl!: HTMLElement;
+  private outlineToggleBtn!: HTMLButtonElement;
   private welcomeEl!: HTMLElement;
   private popoverEl!: HTMLElement;
 
   private readonly chatDomId = `paper-lens-chat-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+  private readonly outlineDomId = `paper-lens-outline-${Math.random()
     .toString(36)
     .slice(2, 8)}`;
 
@@ -104,6 +122,13 @@ export class ReaderView extends ItemView {
   private chatOpen = true;
   private engineErrorNotified = false;
   private lastEngineNoticeAt = 0;
+
+  /** Which surface the current outline rows navigate. Null when empty. */
+  private outlineDocKind: DocumentKind | null = null;
+  /** Rendered `h1..h6` elements, aligned by heading index (null if unmatched). */
+  private markdownHeadingEls: Array<HTMLElement | null> = [];
+  private outlineItemEls: HTMLElement[] = [];
+  private outlineActiveIndex = -1;
 
   private scrollRaf: number | null = null;
   private chatResizeTimer: number | null = null;
@@ -198,6 +223,9 @@ export class ReaderView extends ItemView {
 
     const root = this.contentEl.createDiv({ cls: "pl-reader" });
     root.dataset.chatOpen = "true";
+    // The logic lane owns persistence; the shell starts open so a document is
+    // never gated behind a setting that has not loaded yet.
+    root.dataset.outline = "open";
     this.rootEl = root;
 
     this.buildToolbar(root);
@@ -297,6 +325,14 @@ export class ReaderView extends ItemView {
     this.chatOpen = win.innerWidth > 900;
     this.setChatOpen(this.chatOpen);
     this.applyChatWidth();
+
+    this.registerDomEvent(
+      this.outlineToggleBtn,
+      "click",
+      this.handleOutlineToggle,
+    );
+    // Apply the persisted state without writing it back.
+    this.setOutlineOpen(this.plugin.settings.outlineOpen, false);
   }
 
   private buildToolbar(root: HTMLElement): void {
@@ -306,6 +342,13 @@ export class ReaderView extends ItemView {
     const left = toolbar.createDiv({ cls: "pl-toolbar__left" });
     const back = iconButton(left, "arrow-left", "返回书库");
     back.addEventListener("click", () => this.showWelcome());
+
+    // Visual hook only: the outline lane wires the click and the open state.
+    const outlineToggle = iconButton(left, "list", "大纲");
+    outlineToggle.classList.add("pl-outline-toggle", "is-active");
+    outlineToggle.setAttribute("aria-controls", this.outlineDomId);
+    outlineToggle.setAttribute("aria-expanded", "true");
+    this.outlineToggleBtn = outlineToggle;
 
     const titleblock = left.createDiv({ cls: "pl-titleblock" });
     titleblock.createSpan({ cls: "pl-eyebrow", text: "PaperLens" });
@@ -370,6 +413,8 @@ export class ReaderView extends ItemView {
     const body = root.createDiv({ cls: "pl-body" });
     this.bodyEl = body;
 
+    this.buildOutline(body);
+
     const documentEl = body.createDiv({ cls: "pl-document" });
     documentEl.tabIndex = 0;
     documentEl.setAttribute("aria-label", "PDF 文档");
@@ -408,6 +453,42 @@ export class ReaderView extends ItemView {
     this.chatResizerEl = resizer;
   }
 
+  /**
+   * The quiet document index. Structure only: the outline lane fills
+   * `.pl-outline__list` with `<li data-level data-index data-page>` rows and
+   * toggles `.is-active`. Open/closed is expressed twice on purpose: the root
+   * `data-outline` drives the layout shift, the aside's `data-open` lets the
+   * component style itself when embedded elsewhere.
+   */
+  private buildOutline(body: HTMLElement): void {
+    const outline = body.createEl("aside", {
+      cls: "pl-outline",
+      attr: { "aria-label": "文档大纲" },
+    });
+    outline.id = this.outlineDomId;
+    outline.dataset.open = "true";
+    this.outlineEl = outline;
+
+    const head = outline.createDiv({ cls: "pl-outline__head" });
+    head.createSpan({ cls: "pl-outline__title", text: "大纲" });
+
+    const nav = outline.createEl("nav", {
+      cls: "pl-outline__nav",
+      attr: { "aria-label": "文档大纲" },
+    });
+    nav.tabIndex = 0;
+    this.outlineNavEl = nav;
+
+    this.outlineListEl = nav.createEl("ul", { cls: "pl-outline__list" });
+
+    const empty = nav.createEl("p", {
+      cls: "pl-outline__empty",
+      text: "此文档没有大纲",
+    });
+    empty.hidden = true;
+    this.outlineEmptyEl = empty;
+  }
+
   private buildWelcome(root: HTMLElement): void {
     this.welcomeEl = root.createDiv({ cls: "pl-welcome" });
     this.welcomeEl.hidden = true;
@@ -422,6 +503,7 @@ export class ReaderView extends ItemView {
     this.clearMarkdownSelectionTimer();
     this.clearMarkdownRestoreTimers();
     this.resetMarkdownSurface();
+    this.clearOutline();
     this.disposeViewerAndDoc();
     this.popover?.hide();
     this.file = null;
@@ -645,6 +727,7 @@ export class ReaderView extends ItemView {
     this.clearMarkdownSelectionTimer();
     this.clearMarkdownRestoreTimers();
     this.resetMarkdownSurface();
+    this.clearOutline();
 
     this.file = file;
     this.fileKind = kind;
@@ -717,6 +800,8 @@ export class ReaderView extends ItemView {
       if (token !== this.loadToken) return;
 
       this.renderPdfHighlights();
+      await this.loadPdfOutline(token);
+      if (token !== this.loadToken) return;
       this.zoom = viewer.getZoom();
       this.zoomLabelEl.textContent = `${Math.round(this.zoom * 100)}%`;
       void this.primePaperText(file, token);
@@ -750,6 +835,8 @@ export class ReaderView extends ItemView {
     this.markdownEl.hidden = false;
     this.markdownEl.removeAttribute("hidden");
     this.markdownSizerEl.empty();
+    // The previous note's rows must never survive a re-render.
+    this.clearOutline();
     const loading = this.markdownSizerEl.createDiv({
       cls: "pl-markdown__loading",
     });
@@ -832,8 +919,10 @@ export class ReaderView extends ItemView {
       if (token !== this.loadToken) return;
       await this.renderMarkdownBody(body, file, token);
       if (token !== this.loadToken) return;
-      loading.remove();    }
+      loading.remove();
+    }
 
+    this.renderMarkdownOutline(body);
     this.restoreMarkdownScroll(restoreTop, token);
     this.updateMarkdownProgress();
     this.popover?.hide();
@@ -972,6 +1061,7 @@ export class ReaderView extends ItemView {
       if (token !== this.loadToken || this.fileKind !== "markdown") return;
       this.documentEl.scrollTop = top;
       this.updateMarkdownProgress();
+      this.updateMarkdownOutlineActive();
       const height = this.documentEl.scrollHeight;
       stablePasses = height > 0 && height === lastHeight ? stablePasses + 1 : 0;
       lastHeight = height;
@@ -1022,6 +1112,7 @@ export class ReaderView extends ItemView {
       this.pageInput.value = String(page);
     }
     this.chat?.setCurrentPage(page);
+    this.updatePdfOutlineActive(page);
     this.plugin.sessions.patch(file.path, {
       lastPage: page,
       scrollTop: this.viewer?.getScrollTop() ?? 0,
@@ -1356,6 +1447,206 @@ export class ReaderView extends ItemView {
   }
 
   /* ---------------------------------------------------------------------- */
+  /* Outline                                                                 */
+  /* ---------------------------------------------------------------------- */
+
+  private handleOutlineToggle = (): void => {
+    this.setOutlineOpen(this.rootEl?.dataset.outline !== "open");
+  };
+
+  /** Apply open/closed, update the DOM mirrors and the persisted setting. */
+  private setOutlineOpen(open: boolean, persist = true): void {
+    const value = open !== false;
+    if (this.rootEl) this.rootEl.dataset.outline = value ? "open" : "closed";
+    if (this.outlineEl) this.outlineEl.dataset.open = String(value);
+    if (this.outlineToggleBtn) {
+      this.outlineToggleBtn.classList.toggle("is-active", value);
+      this.outlineToggleBtn.setAttribute("aria-expanded", String(value));
+      const label = value ? "隐藏大纲" : "显示大纲";
+      this.outlineToggleBtn.setAttribute("aria-label", label);
+      this.outlineToggleBtn.setAttribute("title", label);
+    }
+    this.plugin.settings.outlineOpen = value;
+    if (persist) void this.plugin.saveSettings();
+  }
+
+  /** Drop every row and fall back to the empty state. */
+  private clearOutline(): void {
+    this.outlineDocKind = null;
+    this.markdownHeadingEls = [];
+    this.outlineItemEls = [];
+    this.outlineActiveIndex = -1;
+    if (this.outlineListEl) this.outlineListEl.replaceChildren();
+    if (this.outlineEmptyEl) this.outlineEmptyEl.hidden = false;
+  }
+
+  /**
+   * Rebuild `.pl-outline__list` from flat rows. An empty list unhides the
+   * empty-state paragraph instead of leaving a blank column.
+   */
+  private setOutlineItems(
+    items: Array<{ level: number; text: string; page?: number }>,
+  ): void {
+    if (!this.outlineListEl) return;
+    this.outlineListEl.replaceChildren();
+    this.outlineItemEls = [];
+    this.outlineActiveIndex = -1;
+
+    if (items.length === 0) {
+      if (this.outlineEmptyEl) this.outlineEmptyEl.hidden = false;
+      return;
+    }
+    if (this.outlineEmptyEl) this.outlineEmptyEl.hidden = true;
+
+    items.forEach((item, index) => {
+      const li = this.outlineListEl.createEl("li", {
+        cls: "pl-outline__item",
+      });
+      li.dataset.level = String(item.level);
+      li.dataset.index = String(index);
+      if (typeof item.page === "number") {
+        li.dataset.page = String(item.page);
+      }
+      const button = li.createEl("button", {
+        cls: "pl-outline__link",
+        text: item.text,
+      });
+      button.type = "button";
+      button.setAttribute("title", item.text);
+      button.addEventListener("click", () => this.handleOutlineItemClick(index));
+      this.outlineItemEls.push(li);
+    });
+  }
+
+  private renderMarkdownOutline(body: string): void {
+    const headings = parseMarkdownHeadings(body);
+    const rendered = Array.from(
+      this.markdownSizerEl.querySelectorAll<HTMLElement>(
+        "h1, h2, h3, h4, h5, h6",
+      ),
+    );
+    this.outlineDocKind = "markdown";
+    this.markdownHeadingEls = matchHeadingElements(headings, rendered);
+    this.setOutlineItems(
+      headings.map((heading) => ({ level: heading.level, text: heading.text })),
+    );
+    this.updateMarkdownOutlineActive();
+  }
+
+  private handleOutlineItemClick(index: number): void {
+    if (this.outlineDocKind === "markdown") {
+      this.setOutlineActive(index);
+      this.scrollToMarkdownHeading(index);
+      return;
+    }
+    if (this.outlineDocKind !== "pdf") return;
+    const page = Number(this.outlineItemEls[index]?.dataset.page);
+    if (!Number.isFinite(page)) return;
+    this.goToPage(page);
+    this.updatePdfOutlineActive(this.currentPage);
+  }
+
+  /** Scroll `.pl-document` so the heading sits ~12px below the top edge. */
+  private scrollToMarkdownHeading(index: number): void {
+    const el = this.markdownHeadingEls[index];
+    if (!el) return;
+    const containerTop = this.documentEl.getBoundingClientRect().top;
+    const top =
+      this.documentEl.scrollTop +
+      (el.getBoundingClientRect().top - containerTop) -
+      MARKDOWN_OUTLINE_ANCHOR;
+    const reduce = this.contentEl.win.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    this.documentEl.scrollTo({
+      top: Math.max(0, top),
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }
+
+  /** Highlight the last Markdown heading above `scrollTop + 80`. */
+  private updateMarkdownOutlineActive(): void {
+    if (this.outlineDocKind !== "markdown") return;
+    if (this.markdownHeadingEls.length === 0) return;
+    const containerTop = this.documentEl.getBoundingClientRect().top;
+    let active = -1;
+    this.markdownHeadingEls.forEach((el, index) => {
+      if (!el) return;
+      // Viewport-relative offset equals the heading's document offset minus
+      // scrollTop, so the 80px reading line is simply `top <= 80`.
+      const top = el.getBoundingClientRect().top - containerTop;
+      if (top <= MARKDOWN_OUTLINE_OFFSET) active = index;
+    });
+    this.setOutlineActive(active);
+  }
+
+  /** Highlight the last PDF bookmark at or before the current page. */
+  private updatePdfOutlineActive(page: number): void {
+    if (this.outlineDocKind !== "pdf") return;
+    let active = -1;
+    this.outlineItemEls.forEach((li, index) => {
+      const value = Number(li.dataset.page);
+      if (Number.isFinite(value) && value <= page) active = index;
+    });
+    this.setOutlineActive(active);
+  }
+
+  private setOutlineActive(index: number): void {
+    if (this.outlineActiveIndex === index) return;
+    this.outlineActiveIndex = index;
+    this.outlineItemEls.forEach((li, i) => {
+      li.classList.toggle("is-active", i === index);
+    });
+    if (index >= 0) this.revealOutlineItem(index);
+  }
+
+  /** Keep the active row inside the sidebar's own scroll viewport. */
+  private revealOutlineItem(index: number): void {
+    const item = this.outlineItemEls[index];
+    const nav = this.outlineNavEl;
+    if (!item || !nav || nav.clientHeight === 0) return;
+    const itemRect = item.getBoundingClientRect();
+    const navRect = nav.getBoundingClientRect();
+    if (itemRect.top < navRect.top) {
+      nav.scrollTop -= navRect.top - itemRect.top + 8;
+    } else if (itemRect.bottom > navRect.bottom) {
+      nav.scrollTop += itemRect.bottom - navRect.bottom + 8;
+    }
+  }
+
+  private async loadPdfOutline(token: number): Promise<void> {
+    const viewer = this.viewer;
+    if (!viewer) {
+      this.clearOutline();
+      return;
+    }
+    let entries: PdfOutlineEntry[] = [];
+    try {
+      entries = await viewer.getOutline();
+    } catch (error) {
+      console.error("PaperLens: failed to read PDF outline", error);
+      entries = [];
+    }
+    if (
+      token !== this.loadToken ||
+      this.viewer !== viewer ||
+      this.fileKind !== "pdf"
+    ) {
+      return;
+    }
+    this.outlineDocKind = "pdf";
+    this.markdownHeadingEls = [];
+    this.setOutlineItems(
+      entries.map((entry) => ({
+        level: entry.level,
+        text: entry.title,
+        page: entry.page,
+      })),
+    );
+    this.updatePdfOutlineActive(this.currentPage);
+  }
+
+  /* ---------------------------------------------------------------------- */
   /* Navigation / zoom / chat                                                */
   /* ---------------------------------------------------------------------- */
 
@@ -1587,6 +1878,7 @@ export class ReaderView extends ItemView {
         // to 0; persisting that would destroy the reader's real position.
         if (this.markdownRelayout) return;
         this.updateMarkdownProgress();
+        this.updateMarkdownOutlineActive();
         this.plugin.sessions.patch(this.file.path, {
           scrollTop: this.documentEl.scrollTop,
         });
@@ -1728,6 +2020,40 @@ function hasRenderedContent(el: HTMLElement): boolean {
       "img, svg, canvas, video, hr, table, pre, blockquote, .callout, .markdown-embed, .internal-embed",
     ),
   );
+}
+
+/**
+ * Pair each parsed heading with its rendered element.
+ *
+ * Text is the reliable key, walked in document order so repeated labels stay
+ * aligned. When the rendered count matches exactly (the common case, since the
+ * same Markdown was parsed and rendered), any row still unmatched falls back to
+ * its own index — e.g. a heading whose label contains a formula.
+ */
+function matchHeadingElements(
+  headings: readonly OutlineHeading[],
+  elements: readonly HTMLElement[],
+): Array<HTMLElement | null> {
+  const matched: Array<HTMLElement | null> = headings.map(() => null);
+  let cursor = 0;
+  headings.forEach((heading, index) => {
+    const label = normalizeHeadingLabel(heading.text);
+    if (!label) return;
+    for (let probe = cursor; probe < elements.length; probe += 1) {
+      const text = normalizeHeadingLabel(elements[probe].textContent ?? "");
+      if (text === label) {
+        matched[index] = elements[probe];
+        cursor = probe + 1;
+        break;
+      }
+    }
+  });
+  if (elements.length === headings.length) {
+    for (let index = 0; index < headings.length; index += 1) {
+      if (!matched[index]) matched[index] = elements[index];
+    }
+  }
+  return matched;
 }
 
 function splitFrontmatter(raw: string): { body: string; title: string } {

@@ -501,12 +501,15 @@
       <div class="pv-view">
 
         <!-- ============================ READER ============================ -->
-        <div class="pl-reader" id="reader" data-chat-open="true">
+        <div class="pl-reader" id="reader" data-chat-open="true" data-outline="open">
 
           <header class="pl-toolbar">
             <div class="pl-toolbar__left">
               <button class="pl-icon-btn" aria-label="返回书库" title="返回书库">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+              </button>
+              <button class="pl-icon-btn pl-outline-toggle is-active" id="outlineToggle" aria-label="大纲" title="大纲" aria-controls="outline" aria-expanded="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
               </button>
               <div class="pl-titleblock">
                 <span class="pl-eyebrow">PaperLens</span>
@@ -554,6 +557,59 @@
           </header>
 
           <div class="pl-body">
+            <aside class="pl-outline" id="outline" aria-label="文档大纲" data-open="true">
+              <div class="pl-outline__head">
+                <span class="pl-outline__title">大纲</span>
+              </div>
+              <nav class="pl-outline__nav" tabindex="0" aria-label="文档大纲">
+                <ul class="pl-outline__list">
+                  <li class="pl-outline__item" data-level="1" data-index="0" data-page="1">
+                    <button type="button" class="pl-outline__link">Calibrated Retrieval for Long-Form Scientific Reading</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="1" data-index="1" data-page="1">
+                    <button type="button" class="pl-outline__link">1&nbsp;&nbsp;Introduction</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="2" data-index="2" data-page="1">
+                    <button type="button" class="pl-outline__link">1.1&nbsp;&nbsp;The forty-page crossover</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="2" data-index="3" data-page="2">
+                    <button type="button" class="pl-outline__link">1.2&nbsp;&nbsp;Contributions</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="1" data-index="4" data-page="2">
+                    <button type="button" class="pl-outline__link">2&nbsp;&nbsp;Related Work</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="2" data-index="5" data-page="2">
+                    <button type="button" class="pl-outline__link">2.1&nbsp;&nbsp;Long-context benchmarks and why they hide the retrieval stage</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="3" data-index="6" data-page="2">
+                    <button type="button" class="pl-outline__link">2.1.1&nbsp;&nbsp;Passage-level suites</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="1" data-index="7" data-page="3">
+                    <button type="button" class="pl-outline__link">3&nbsp;&nbsp;Method</button>
+                  </li>
+                  <li class="pl-outline__item is-active" data-level="2" data-index="8" data-page="3">
+                    <button type="button" class="pl-outline__link">3.1&nbsp;&nbsp;The calibration scalar</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="3" data-index="9" data-page="3">
+                    <button type="button" class="pl-outline__link">3.1.1&nbsp;&nbsp;Fitting on held-out questions</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="1" data-index="10" data-page="4">
+                    <button type="button" class="pl-outline__link">4&nbsp;&nbsp;Results</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="2" data-index="11" data-page="4">
+                    <button type="button" class="pl-outline__link">4.1&nbsp;&nbsp;Budget-matched comparison</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="1" data-index="12" data-page="5">
+                    <button type="button" class="pl-outline__link">5&nbsp;&nbsp;Limitations</button>
+                  </li>
+                  <li class="pl-outline__item" data-level="1" data-index="13" data-page="6">
+                    <button type="button" class="pl-outline__link">References</button>
+                  </li>
+                </ul>
+                <p class="pl-outline__empty" hidden>此文档没有大纲</p>
+              </nav>
+            </aside>
+
             <div class="pl-document" id="document">
               <div class="pl-progress" aria-hidden="true">
                 <div class="pl-progress__bar" style="width: 5%"></div>
@@ -1117,6 +1173,8 @@
   var body = document.querySelector('.pl-body');
   var chat = document.getElementById('chat');
   var chatToggle = document.getElementById('chatToggle');
+  var outline = document.getElementById('outline');
+  var outlineToggle = document.getElementById('outlineToggle');
 
   var reader = document.getElementById('reader');
   var pages = document.getElementById('pages');
@@ -1325,6 +1383,18 @@
     document.getElementById('reader').setAttribute('data-chat-open', String(open));
   });
 
+  /* ---------- outline (shell demo; the plugin wires the real logic) -------- */
+  function setOutline(open) {
+    reader.setAttribute('data-outline', open ? 'open' : 'closed');
+    outline.setAttribute('data-open', String(open));
+    outlineToggle.setAttribute('aria-expanded', String(open));
+    outlineToggle.classList.toggle('is-active', open);
+    requestAnimationFrame(placePopover);
+  }
+  outlineToggle.addEventListener('click', function () {
+    setOutline(reader.getAttribute('data-outline') !== 'open');
+  });
+
   /* ---------- composer auto-grow ---------- */
   var ta = document.querySelector('.pl-chat__composer textarea');
   function grow() {
@@ -1354,6 +1424,7 @@
   // deep links for QA screenshots, combinable with "+":
   //   #dark · #welcome · #empty-chat · #error · #reasoning
   //   #markdown · #markdown+dark · #markdown+md-loading · #markdown+md-empty
+  //   #outline-closed · #outline-closed+dark · #outline-empty
   var hash = location.hash.replace('#', '');
   hash.split('+').forEach(function (token) {
     if (token === 'dark') setTheme('dark');
@@ -1364,6 +1435,11 @@
     if (token === 'md-empty') { setView('markdown'); setMdState('empty'); }
     if (token === 'error') setPop('error');
     if (token === 'reasoning') setReasoning('open');
+    if (token === 'outline-closed') setOutline(false);
+    if (token === 'outline-empty') {
+      document.querySelector('.pl-outline__list').hidden = true;
+      document.querySelector('.pl-outline__empty').hidden = false;
+    }
     if (token === 'thread-top') thread.scrollTop = 0;
     if (token === 'noqa') document.querySelector('.pv-qa').style.display = 'none';
   });

@@ -8,6 +8,7 @@ import {
 } from "../../src/ai/prompts";
 import { createSSEParser } from "../../src/ai/sse";
 import { toggleMarkdownHighlight } from "../../src/reader/markdown-highlight";
+import { parseMarkdownHeadings } from "../../src/reader/outline";
 import { SessionStore } from "../../src/store";
 import type { AIRequestConfig, AIUsage, ChatTurn, PaperSession } from "../../src/types";
 
@@ -1275,6 +1276,120 @@ await test("markdown highlight: long paragraph keeps surrounding bytes intact", 
   assert.equal(result.data, data.replace(paragraph, `==${paragraph}==`));
   assert.ok(result.data.startsWith("# 方法\n\n前一段。\n\n"));
   assert.ok(result.data.endsWith("\n\n后一段。"));
+});
+
+await test("outline: ATX levels 1-6, trailing hashes and 1-based lines", () => {
+  const md = [
+    "# One",
+    "",
+    "## Two ##",
+    "### Three ###",
+    "#### Four",
+    "##### Five",
+    "###### Six ######",
+    "####### Seven",
+  ].join("\n");
+
+  const headings = parseMarkdownHeadings(md);
+  assert.deepEqual(
+    headings.map((h) => h.level),
+    [1, 2, 3, 4, 5, 6],
+  );
+  assert.deepEqual(
+    headings.map((h) => h.text),
+    ["One", "Two", "Three", "Four", "Five", "Six"],
+  );
+  assert.deepEqual(
+    headings.map((h) => h.line),
+    [1, 3, 4, 5, 6, 7],
+  );
+});
+
+await test("outline: three-space indent is a heading, four is indented code", () => {
+  const md = ["   ### Indented", "    # Code", "\t# Tab code", "# Tight"].join(
+    "\n",
+  );
+
+  const headings = parseMarkdownHeadings(md);
+  assert.deepEqual(
+    headings.map((h) => h.text),
+    ["Indented", "Tight"],
+  );
+  assert.deepEqual(
+    headings.map((h) => h.line),
+    [1, 4],
+  );
+});
+
+await test("outline: ignores fenced code blocks (``` and ~~~)", () => {
+  const md = [
+    "# Top",
+    "```js",
+    "# hidden by backticks",
+    "```",
+    "## After backticks",
+    "~~~",
+    "# hidden by tildes",
+    "~~~",
+    "### Tail",
+  ].join("\n");
+
+  const headings = parseMarkdownHeadings(md);
+  assert.deepEqual(
+    headings.map((h) => h.text),
+    ["Top", "After backticks", "Tail"],
+  );
+  assert.deepEqual(
+    headings.map((h) => h.line),
+    [1, 5, 9],
+  );
+});
+
+await test("outline: a different fence character does not close the block", () => {
+  const md = ["```", "# hidden", "~~~", "# still hidden", "```", "## Visible"].join(
+    "\n",
+  );
+
+  const headings = parseMarkdownHeadings(md);
+  assert.deepEqual(
+    headings.map((h) => h.text),
+    ["Visible"],
+  );
+  assert.equal(headings[0].line, 6);
+});
+
+await test("outline: strips inline formatting from the label", () => {
+  const md = [
+    "## **Bold** and `code`",
+    "### [[Page|alias]] plus [text](https://example.test) and ==hl==",
+    "#### ![alt](img.png) image and <span>tag</span> words",
+    "##### *italic* _em_ ~~gone~~",
+  ].join("\n");
+
+  const headings = parseMarkdownHeadings(md);
+  assert.deepEqual(
+    headings.map((h) => h.text),
+    [
+      "Bold and code",
+      "alias plus text and hl",
+      "alt image and tag words",
+      "italic em gone",
+    ],
+  );
+});
+
+await test("outline: empty heading lines are skipped", () => {
+  const md = ["#", "##", "### ###", "####   ", "# Real"].join("\n");
+
+  const headings = parseMarkdownHeadings(md);
+  assert.equal(headings.length, 1);
+  assert.equal(headings[0].text, "Real");
+  assert.equal(headings[0].line, 5);
+});
+
+await test("outline: no headings yields an empty array", () => {
+  assert.deepEqual(parseMarkdownHeadings(""), []);
+  assert.deepEqual(parseMarkdownHeadings("plain text\n\nno hashes here"), []);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

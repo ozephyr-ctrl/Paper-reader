@@ -196,6 +196,8 @@ export default class PaperLensPlugin extends Plugin {
     this.settings.reasoningEffort = normalizeReasoningEffort(
       this.settings.reasoningEffort,
     );
+    // Outline defaults to open; only an explicit `false` closes it.
+    this.settings.outlineOpen = storedSettings.outlineOpen !== false;
 
     const legacyKey =
       typeof storedSettings.apiKey === "string" ? storedSettings.apiKey : "";

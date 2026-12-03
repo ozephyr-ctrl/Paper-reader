@@ -16,6 +16,8 @@ export interface PaperLensSettings {
   chatWidthPercent: number;
   /** Requested reasoning effort; only sent to providers that support it. */
   reasoningEffort: ReasoningEffort;
+  /** Whether the document outline sidebar is expanded. */
+  outlineOpen: boolean;
 }
 
 export const DEFAULT_SETTINGS: PaperLensSettings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: PaperLensSettings = {
   systemPrompt: "",
   chatWidthPercent: 30,
   reasoningEffort: "default",
+  outlineOpen: true,
 };
 
 export const MAX_STORED_MESSAGES = 40;

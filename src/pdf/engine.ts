@@ -21,6 +21,9 @@ import type {
   RenderTask,
 } from "pdfjs-dist";
 
+/** The page-reference shape `getPageIndex` accepts. */
+type PdfPageRef = Parameters<PDFDocumentProxy["getPageIndex"]>[0];
+
 /* -------------------------------------------------------------------------- */
 /* Runtime PDF.js injection                                                    */
 /* -------------------------------------------------------------------------- */
@@ -61,6 +64,22 @@ function getPdfJs(): PdfJsModule {
 export interface PdfMeta {
   pageCount: number;
   title: string | null;
+}
+
+/** A flattened PDF bookmark, ready to become one outline row. */
+export interface PdfOutlineEntry {
+  title: string;
+  /** 1-based page number. */
+  page: number;
+  /** Nesting depth, 1 for top-level bookmarks. */
+  level: number;
+}
+
+/** Raw shape `getOutline()` reports, kept loose to survive minor API drift. */
+interface RawOutlineNode {
+  title?: unknown;
+  dest?: unknown;
+  items?: unknown;
 }
 
 export async function loadPdfDocument(data: ArrayBuffer): Promise<PDFDocumentProxy> {
@@ -239,6 +258,8 @@ const MAX_ZOOM = 2.5;
 const PAGE_MARGIN = 600;
 const MAX_FIT_PAGE_WIDTH = 720;
 const MAX_PARALLEL_PAINTS = 2;
+/** Outline indentation bottoms out here; deeper bookmarks share a level. */
+const MAX_OUTLINE_LEVEL = 6;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -465,6 +486,76 @@ export class PdfViewer {
     const max = this.scrollEl.scrollHeight - this.scrollEl.clientHeight;
     if (max <= 0) return 0;
     return clamp(this.scrollEl.scrollTop / max, 0, 1);
+  }
+
+  /**
+   * Flatten the document's bookmark tree into rows the outline can render.
+   * Unresolvable or out-of-range destinations are dropped; a PDF without
+   * bookmarks (or with a broken outline) resolves to an empty array.
+   */
+  async getOutline(): Promise<PdfOutlineEntry[]> {
+    if (this.destroyed) return [];
+    const entries: PdfOutlineEntry[] = [];
+    let outline: unknown;
+    try {
+      outline = await this.doc.getOutline();
+    } catch {
+      return entries;
+    }
+    if (!Array.isArray(outline)) return entries;
+
+    const walk = async (items: unknown, level: number): Promise<void> => {
+      if (!Array.isArray(items) || level > MAX_OUTLINE_LEVEL) return;
+      for (const node of items) {
+        if (!node || typeof node !== "object") continue;
+        const item = node as RawOutlineNode;
+        const title =
+          typeof item.title === "string" ? item.title.trim() : "";
+        if (title) {
+          const page = await this.resolveOutlinePage(item.dest);
+          if (page !== null) entries.push({ title, page, level });
+        }
+        if (Array.isArray(item.items) && item.items.length > 0) {
+          await walk(item.items, Math.min(level + 1, MAX_OUTLINE_LEVEL));
+        }
+      }
+    };
+
+    try {
+      await walk(outline, 1);
+    } catch {
+      /* a partially readable outline is still useful */
+    }
+    return entries;
+  }
+
+  /** Resolve a bookmark `dest` to a 1-based page, or null when unusable. */
+  private async resolveOutlinePage(dest: unknown): Promise<number | null> {
+    let target: unknown = dest;
+    if (typeof target === "string") {
+      try {
+        target = await this.doc.getDestination(target);
+      } catch {
+        return null;
+      }
+    }
+    if (!Array.isArray(target) || target.length === 0) return null;
+
+    const ref: unknown = target[0];
+    // Explicit destinations may carry a raw page index instead of a ref.
+    if (typeof ref === "number" && Number.isFinite(ref)) {
+      const page = Math.round(ref) + 1;
+      return page >= 1 && page <= this.doc.numPages ? page : null;
+    }
+    if (!ref || typeof ref !== "object") return null;
+
+    try {
+      const index = await this.doc.getPageIndex(ref as PdfPageRef);
+      const page = index + 1;
+      return page >= 1 && page <= this.doc.numPages ? page : null;
+    } catch {
+      return null;
+    }
   }
 
   restoreScroll(top: number): void {
